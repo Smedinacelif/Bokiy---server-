@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bokiy</title>
+<meta name="claude:search" content="Prototipo interactivo de Bokiy, una app de pagos con QR para Bolivia. Empieza con un logo animado BK y un PIN de 4 dígitos con teclado numérico, y luego permite pagar con QR eligiendo una cuenta bancaria, registrar otra cuenta, ver el perfil (mi cuenta, cambiar PIN, idioma español o inglés, cerrar sesión). Todo con dinero simulado.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+  /* Layout: una sola columna tipo app móvil (máx. 440px). Pantallas: splash, PIN, inicio, pago QR, éxito, registrar cuenta, perfil, mi cuenta, idioma, cambiar PIN */
+  :root {
+    --bg: #F1F5F3;
+    --surface: #FFFFFF;
+    --ink: #0F1F1A;
+    --muted: #5B6B65;
+    --line: #DCE4E1;
+    --brand: #0E6B4F;
+    --brand-ink: #FFFFFF;
+    --soft: #E2F1EB;
+    --sun: #F5B921;
+    --sun-ink: #2A1F00;
+    --ok: #138A5B;
+    --danger: #B3382C;
+    --splash: #0A4A38;
+    --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0C1512; --surface: #14221D; --ink: #EAF2EE; --muted: #93A59D; --line: #24362F;
+      --brand: #2FB985; --brand-ink: #04140E; --soft: #173328; --ok: #3CCB93; --danger: #FF8A7A;
+      --splash: #07261D;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0C1512; --surface: #14221D; --ink: #EAF2EE; --muted: #93A59D; --line: #24362F;
+    --brand: #2FB985; --brand-ink: #04140E; --soft: #173328; --ok: #3CCB93; --danger: #FF8A7A;
+    --splash: #07261D;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.45;
+    padding-block: 0;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  h1, h2, h3, p { margin: 0; }
+  :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+
+  .app { max-width: 440px; margin-inline: auto; min-height: 100vh; display: flex; flex-direction: column; }
+  .screen { display: flex; flex-direction: column; gap: 20px; padding-block: 20px 28px; flex: 1; min-width: 0; }
+
+  /* Splash */
+  .splash {
+    position: fixed; inset: 0; z-index: 50; background: var(--splash); color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px;
+    transition: opacity .45s ease, visibility .45s;
+  }
+  .splash.out { opacity: 0; visibility: hidden; }
+  .mark { position: relative; width: 220px; height: 130px; }
+  .ltr {
+    position: absolute; top: 50%; left: 50%; font-family: var(--font-display); font-weight: 700;
+    font-size: 100px; line-height: 1; letter-spacing: -0.04em; opacity: 0;
+  }
+  .ltr.b { color: #fff; transform: translate(calc(-50% - 36px), -50%) scale(1); animation: bIn 1.6s cubic-bezier(.2,.8,.2,1) .15s forwards; }
+  .ltr.k { color: var(--sun); transform: translate(calc(-50% + 36px), -50%) scale(1); animation: kIn 1.6s cubic-bezier(.2,.8,.2,1) .15s forwards; }
+  @keyframes bIn {
+    0% { transform: translate(-50%, -50%) scale(.25); opacity: 0; }
+    35% { opacity: 1; }
+    100% { transform: translate(calc(-50% - 36px), -50%) scale(1); opacity: 1; }
+  }
+  @keyframes kIn {
+    0% { transform: translate(-50%, -50%) scale(.25); opacity: 0; }
+    35% { opacity: 1; }
+    100% { transform: translate(calc(-50% + 36px), -50%) scale(1); opacity: 1; }
+  }
+  .ring { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); opacity: 0; animation: ringOut 2s ease-out infinite; }
+  .ring.r2 { animation-delay: .7s; }
+  @keyframes ringOut { 0% { transform: scale(.4); opacity: .7; } 100% { transform: scale(2.8); opacity: 0; } }
+  .loadbar { width: 160px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; }
+  .loadbar i { display: block; height: 100%; width: 0; background: var(--sun); animation: fill 2.6s linear forwards; }
+  @keyframes fill { to { width: 100%; } }
+  .splash-note { font-size: 13px; opacity: .75; }
+
+  /* Encabezado */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .logo { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 700; font-size: 22px; letter-spacing: -0.02em; }
+  .logo-btn { border: 0; background: none; padding: 4px 0; color: var(--ink); }
+  .logo-mark { width: 28px; height: 28px; border-radius: 9px; background: var(--brand); display: grid; place-items: center; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--soft); color: var(--brand); display: grid; place-items: center; font-weight: 600; font-family: var(--font-display); font-size: 16px; }
+  .avatar.big { width: 76px; height: 76px; font-size: 30px; cursor: default; }
+  .greeting { font-family: var(--font-display); font-size: 26px; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+
+  /* PIN */
+  .pin { align-items: center; text-align: center; justify-content: center; gap: 22px; }
+  #pinchg { justify-content: flex-start; }
+  .pin h1 { font-family: var(--font-display); font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+  .dots { display: flex; gap: 18px; justify-content: center; }
+  .dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--brand); transition: background .12s, border-color .12s; }
+  .dots i.on { background: var(--brand); }
+  .dots.ok i { background: var(--ok); border-color: var(--ok); }
+  .dots.err i { background: var(--danger); border-color: var(--danger); }
+  .dots.err { animation: shake .45s; }
+  @keyframes shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
+  .pin-msg { min-height: 20px; font-size: 14px; color: var(--danger); font-weight: 500; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 72px); gap: 14px 22px; justify-content: center; }
+  .key { width: 72px; height: 72px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); font-family: var(--font-display); font-size: 26px; font-weight: 600; display: grid; place-items: center; padding: 0; }
+  .key:active { background: var(--soft); transform: scale(.96); }
+  .key.ghost { border-color: transparent; background: none; }
+
+  /* Saldo */
+  .balance { background: var(--brand); color: var(--brand-ink); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 4px; }
+  .balance small { opacity: .8; font-size: 13px; }
+  .balance .amount { font-family: var(--font-display); font-size: 36px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+  .toast {
+    position: fixed; z-index: 40; max-width: 408px; margin-inline: auto;
+    left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    background: var(--soft); color: var(--brand); border: 1px solid var(--brand); border-radius: 14px;
+    padding: 12px 14px; font-weight: 500; overflow-wrap: anywhere; box-shadow: 0 6px 20px rgba(0,0,0,.12);
+  }
+
+  .actions { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; }
+  .qr-cta, .add-cta { border-radius: 18px; padding: 18px 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; min-width: 0; }
+  .qr-cta { border: 0; background: var(--sun); color: var(--sun-ink); font-family: var(--font-display); font-size: 21px; font-weight: 700; }
+  .add-cta { border: 2px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; font-size: 14px; line-height: 1.3; }
+  .add-cta svg { color: var(--brand); }
+  .qr-cta:active, .add-cta:active { transform: scale(.98); }
+
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .section-head h2 { font-family: var(--font-display); font-size: 17px; font-weight: 600; }
+  .tag { font-size: 12px; color: var(--muted); }
+  p.tag { font-size: 14px; }
+
+  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .list li:last-child { border-bottom: 0; }
+  .list .who { min-width: 0; }
+  .list .who b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+  .list .who span { font-size: 13px; color: var(--muted); }
+  .neg { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .fresh { animation: pop .5s ease-out; }
+  @keyframes pop { from { background: var(--soft); } to { background: transparent; } }
+
+  /* Perfil */
+  .pro-head { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+  .pro-head .title { text-wrap: balance; }
+  .menu li { padding: 0; }
+  .row { width: 100%; background: none; border: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; text-align: left; font-weight: 500; }
+  .row:active { background: var(--soft); }
+  .row .end { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .row .chev { color: var(--muted); flex: none; }
+  .row.danger { color: var(--danger); font-weight: 600; }
+
+  /* Pantallas con retroceso */
+  .back { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 6px 0; color: var(--ink); font-weight: 500; align-self: flex-start; }
+  .title { font-family: var(--font-display); font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+
+  .finder {
+    position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 300px; margin-inline: auto;
+    border-radius: 22px; background: #0B1411; overflow: hidden; border: 0; padding: 0; display: block;
+  }
+  .finder svg.qr { position: absolute; inset: 14%; width: 72%; height: 72%; opacity: .22; transition: opacity .4s; }
+  .finder.scanned svg.qr { opacity: 1; }
+  .corner { position: absolute; width: 38px; height: 38px; border: 4px solid #fff; transition: border-color .3s; }
+  .corner.tl { top: 14px; left: 14px; border-right: 0; border-bottom: 0; border-top-left-radius: 14px; }
+  .corner.tr { top: 14px; right: 14px; border-left: 0; border-bottom: 0; border-top-right-radius: 14px; }
+  .corner.bl { bottom: 14px; left: 14px; border-right: 0; border-top: 0; border-bottom-left-radius: 14px; }
+  .corner.br { bottom: 14px; right: 14px; border-left: 0; border-top: 0; border-bottom-right-radius: 14px; }
+  .finder.scanned .corner { border-color: #3CCB93; }
+  .scanline { position: absolute; left: 14%; right: 14%; height: 3px; border-radius: 2px; background: var(--sun); box-shadow: 0 0 14px var(--sun); animation: scan 2.2s ease-in-out infinite alternate; }
+  .finder.scanned .scanline { display: none; }
+  @keyframes scan { from { top: 16%; } to { top: 82%; } }
+  .hint { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; color: #fff; font-size: 13px; font-weight: 500; }
+
+  .merchant { display: none; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .merchant.show { display: flex; }
+  .merchant b { display: block; font-weight: 600; }
+  .merchant span { font-size: 13px; color: var(--muted); }
+  .merchant .total { font-family: var(--font-display); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .accounts { display: flex; flex-direction: column; gap: 10px; }
+  .acct { position: relative; display: flex; align-items: center; gap: 12px; background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 14px; cursor: pointer; min-width: 0; }
+  .acct input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .acct:has(input:checked) { border-color: var(--brand); background: var(--soft); }
+  .acct:has(input:focus-visible) { outline: 3px solid var(--sun); outline-offset: 2px; }
+  .acct:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+  .acct:has(input:disabled) input { cursor: not-allowed; }
+  .bank-badge { flex: none; width: 42px; height: 42px; border-radius: 12px; background: var(--soft); color: var(--brand); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: 14px; }
+  .acct:has(input:checked) .bank-badge { background: var(--brand); color: var(--brand-ink); }
+  .acct .info { flex: 1; min-width: 0; }
+  .acct .info b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .acct .info span { font-size: 13px; color: var(--muted); }
+  .acct .bal { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .acct .bal small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+  .acct .bal small.warn { color: var(--danger); }
+  .radio { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; }
+  .acct:has(input:checked) .radio { border-color: var(--brand); background: var(--brand); }
+  .acct:has(input:checked) .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--brand-ink); }
+
+  .field { display: flex; flex-direction: column; gap: 8px; font-weight: 500; }
+  .field input { border: 2px solid var(--line); background: var(--surface); border-radius: 14px; padding: 14px; font-size: 20px; letter-spacing: .3em; font-variant-numeric: tabular-nums; width: 100%; }
+  .field input:focus { border-color: var(--brand); outline: none; }
+
+  .paybar { position: sticky; bottom: 0; margin-top: auto; padding-top: 12px; padding-bottom: 8px; background: linear-gradient(to top, var(--bg) 70%, transparent); display: flex; flex-direction: column; gap: 8px; }
+  .pay-btn { width: 100%; border: 0; border-radius: 16px; padding: 18px; background: var(--brand); color: var(--brand-ink); font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+  .pay-btn:disabled { background: var(--line); color: var(--muted); cursor: not-allowed; }
+  .note { text-align: center; font-size: 12px; color: var(--muted); }
+
+  /* Éxito */
+  .success { align-items: center; text-align: center; justify-content: center; gap: 18px; }
+  .check { width: 112px; height: 112px; }
+  .check circle { fill: var(--ok); }
+  .check path { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; animation: draw .55s .35s ease-out forwards; }
+  .check .ring2 { fill: none; stroke: var(--ok); stroke-width: 3; transform-origin: center; animation: ring2 1.2s ease-out .2s both; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes ring2 { from { transform: scale(.8); opacity: .9; } to { transform: scale(1.35); opacity: 0; } }
+  .success h1 { font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  .success .big { font-family: var(--font-display); font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .receipt { width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 4px 16px; }
+  .receipt div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px dashed var(--line); }
+  .receipt div:last-child { border-bottom: 0; }
+  .receipt dt { color: var(--muted); }
+  .receipt dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+  .success .actions-one { width: 100%; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ltr.b, .ltr.k { animation: none; opacity: 1; }
+    .ring, .ring2, .fresh, .dots.err { animation: none; }
+    .loadbar i { animation: none; width: 100%; }
+    .scanline { animation: none; top: 50%; }
+    .check path { animation: none; stroke-dashoffset: 0; }
+  }
+</style>
+<style>html,body{margin:0}[hidden]{display:none!important}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+</head>
+<body>
+
+
+<!-- SPLASH -->
+<div class="splash" id="splash" role="status" data-i18n-aria="splashAria" aria-label="Cargando Bokiy">
+  <div class="mark" aria-hidden="true">
+    <span class="ring"></span><span class="ring r2"></span>
+    <span class="ltr b">B</span><span class="ltr k">K</span>
+  </div>
+  <div class="loadbar" aria-hidden="true"><i></i></div>
+  <p class="splash-note" data-i18n="loading">Cargando…</p>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<div class="app">
+
+  <!-- PIN -->
+  <section class="screen pin" id="pin">
+    <div class="logo">
+      <span class="logo-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.5" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.5" fill="#fff"/><rect x="1" y="9" width="6" height="6" rx="1.5" fill="#fff"/><rect x="10" y="10" width="4" height="4" rx="1" fill="#F5B921"/></svg>
+      </span>
+      bokiy
+    </div>
+    <div class="avatar big" aria-hidden="true">S</div>
+    <div>
+      <h1 data-i18n="hello">Hola, Santi</h1>
+      <p class="tag" style="margin-top:4px" data-i18n="pinPrompt">Ingresa tu PIN de 4 dígitos</p>
+    </div>
+    <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p class="pin-msg" id="pinMsg" role="alert"></p>
+    <div class="keypad" id="keypad"></div>
+  </section>
+
+  <!-- INICIO -->
+  <section class="screen" id="home" hidden>
+    <div class="topbar">
+      <button class="logo logo-btn" id="lockBtn" type="button" data-i18n-aria="lockAria" aria-label="Bloquear la app">
+        <span class="logo-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.5" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.5" fill="#fff"/><rect x="1" y="9" width="6" height="6" rx="1.5" fill="#fff"/><rect x="10" y="10" width="4" height="4" rx="1" fill="#F5B921"/></svg>
+        </span>
+        bokiy
+      </button>
+      <button class="avatar" id="profileBtn" type="button" data-i18n-aria="profileAria" aria-label="Abrir mi perfil">S</button>
+    </div>
+
+    <h1 class="greeting" data-i18n="hello">Hola, Santi</h1>
+
+    <div class="balance">
+      <small data-i18n="balanceLabel">Saldo en tus cuentas vinculadas</small>
+      <div class="amount" id="totalBalance">Bs 0,00</div>
+      <small id="acctCount"></small>
+    </div>
+
+    <div class="actions">
+      <button class="qr-cta" id="openPay" type="button">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="7" y="7" width="4" height="4" rx="1"/><rect x="13" y="7" width="4" height="4" rx="1"/><rect x="7" y="13" width="4" height="4" rx="1"/><path d="M13 13h4v4"/></svg>
+        <span data-i18n="qrPay">Pago QR</span>
+      </button>
+      <button class="add-cta" id="openLink" type="button">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 9v6M9 12h6"/></svg>
+        <span data-i18n="addAcct">Registra cuenta de banco adicional</span>
+      </button>
+    </div>
+
+    <div class="section-head">
+      <h2 data-i18n="recent">Movimientos recientes</h2>
+      <span class="tag" data-i18n="exampleData">Datos de ejemplo</span>
+    </div>
+    <ul class="list" id="movs"></ul>
+  </section>
+
+  <!-- PERFIL -->
+  <section class="screen" id="profile" hidden>
+    <button class="back" type="button" data-back="home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span data-i18n="back">Volver</span>
+    </button>
+    <div class="pro-head">
+      <div class="avatar big" aria-hidden="true">S</div>
+      <h1 class="title">Santiago Medinaceli</h1>
+    </div>
+    <ul class="list menu">
+      <li><button class="row" id="rowAccount" type="button"><span data-i18n="myAccount">Mi cuenta</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
+      <li><button class="row" id="rowPin" type="button"><span data-i18n="changePin">Cambiar PIN</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
+      <li><button class="row" id="rowLang" type="button"><span data-i18n="language">Idioma</span><span class="end"><span id="langVal"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button></li>
+      <li><button class="row" id="rowTerms" type="button"><span data-i18n="terms">Términos y condiciones</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
+      <li><button class="row danger" id="rowLogout" type="button"><span id="logoutTxt"></span></button></li>
+    </ul>
+  </section>
+
+  <!-- MI CUENTA -->
+  <section class="screen" id="account" hidden>
+    <button class="back" type="button" data-back="profile">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span data-i18n="back">Volver</span>
+    </button>
+    <h1 class="title" data-i18n="myAccount">Mi cuenta</h1>
+    <ul class="list">
+      <li><div class="who"><span data-i18n="fName">Nombre</span><b>Santiago Medinaceli</b></div></li>
+      <li><div class="who"><span data-i18n="fAddress">Dirección</span><b>Calle Ejemplo 123, Sopocachi, La Paz</b></div></li>
+      <li><div class="who"><span data-i18n="fEmail">Correo electrónico</span><b>santiago@ejemplo.com</b></div></li>
+      <li><div class="who"><span data-i18n="fPhone">Número de celular</span><b>+591 7000 0000</b></div></li>
+    </ul>
+    <p class="tag" data-i18n="exampleData">Datos de ejemplo</p>
+  </section>
+
+  <!-- IDIOMA -->
+  <section class="screen" id="lang" hidden>
+    <button class="back" type="button" data-back="profile">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span data-i18n="back">Volver</span>
+    </button>
+    <h1 class="title" data-i18n="language">Idioma</h1>
+    <div class="accounts" id="langs" role="radiogroup" data-i18n-aria="language" aria-label="Idioma"></div>
+  </section>
+
+  <!-- CAMBIAR PIN -->
+  <section class="screen pin" id="pinchg" hidden>
+    <button class="back" type="button" data-back="profile">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span data-i18n="back">Volver</span>
+    </button>
+    <div>
+      <h1 data-i18n="changePin">Cambiar PIN</h1>
+      <p class="tag" style="margin-top:4px" id="chgPrompt"></p>
+    </div>
+    <div class="dots" id="dots2" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p class="pin-msg" id="pinMsg2" role="alert"></p>
+    <div class="keypad" id="keypad2"></div>
+  </section>
+
+  <!-- PAGO QR -->
+  <section class="screen" id="pay" hidden>
+    <button class="back" type="button" data-back="home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span data-i18n="back">Volver</span>
+    </button>
+    <h1 class="title" data-i18n="qrPay">Pago QR</h1>
+
+    <button class="finder" id="finder" type="button" data-i18n-aria="finderAria" aria-label="Simular escaneo de un código QR">
+      <svg class="qr" id="qrSvg" viewBox="0 0 25 25" shape-rendering="crispEdges" aria-hidden="true"></svg>
+      <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+      <span class="scanline"></span>
+      <span class="hint" id="hint"></span>
+    </button>
+
+    <div class="merchant" id="merchant">
+      <div>
+        <b>Café Typica</b>
+        <span>Sopocachi, La Paz</span>
+      </div>
+      <div class="total" id="merchantTotal"></div>
+    </div>
+
+    <div class="section-head">
+      <h2 data-i18n="chooseAcct">Escoge tu cuenta bancaria</h2>
+    </div>
+    <div class="accounts" id="accounts" role="radiogroup" data-i18n-aria="acctsAria" aria-label="Cuentas bancarias vinculadas"></div>
+
+    <div class="paybar">
+      <button class="pay-btn" id="payBtn" type="button" disabled></button>
+      <p class="note" data-i18n="simNote">Prototipo con dinero simulado. No se mueve plata real.</p>
+    </div>
+  </section>
+
+  <!-- ÉXITO -->
+  <section class="screen success" id="done" hidden>
+    <svg class="check" viewBox="0 0 112 112" aria-hidden="true">
+      <circle class="ring2" cx="56" cy="56" r="50"/>
+      <circle cx="56" cy="56" r="46"/>
+      <path d="M34 58l15 15 30-32"/>
+    </svg>
+    <div>
+      <h1 data-i18n="paidTitle">Pago exitoso</h1>
+      <p class="tag" style="margin-top:4px" data-i18n="paidSub">Tu pago llegó a Café Typica</p>
+    </div>
+    <div class="big" id="doneAmount"></div>
+    <dl class="receipt" style="margin:0">
+      <div><dt data-i18n="rMerchant">Comercio</dt><dd>Café Typica</dd></div>
+      <div><dt data-i18n="rPaidWith">Pagaste con</dt><dd id="doneAcct"></dd></div>
+      <div><dt data-i18n="rDate">Fecha</dt><dd id="doneDate"></dd></div>
+      <div><dt data-i18n="rRef">Comprobante</dt><dd id="doneRef"></dd></div>
+    </dl>
+    <div class="actions-one">
+      <button class="pay-btn" id="doneBtn" type="button" data-i18n="doneBtn">Listo</button>
+    </div>
+  </section>
+
+  <!-- REGISTRAR CUENTA -->
+  <section class="screen" id="link" hidden>
+    <button class="back" type="button" data-back="home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span data-i18n="back">Volver</span>
+    </button>
+    <h1 class="title" data-i18n="linkTitle">Registra una cuenta</h1>
+    <p class="tag" data-i18n="linkSub">Elige tu banco y escribe los últimos 4 dígitos de la cuenta.</p>
+    <div class="accounts" id="banks" role="radiogroup" data-i18n-aria="banksAria" aria-label="Bancos disponibles"></div>
+    <label class="field" for="last4">
+      <span data-i18n="last4">Últimos 4 dígitos de la cuenta</span>
+      <input id="last4" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
+    </label>
+    <div class="paybar">
+      <button class="pay-btn" id="linkBtn" type="button" disabled data-i18n="linkBtn">Vincular cuenta</button>
+      <p class="note" data-i18n="linkNote">Prototipo: la cuenta se vincula de forma simulada, con un saldo de ejemplo.</p>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  var AMOUNT = 38.5;
+  var PIN = '1983';
+  var lang = 'es';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- Idiomas (solo español e inglés) ---------- */
+  var I = {
+    es: {
+      loading: 'Cargando…', splashAria: 'Cargando Bokiy', hello: 'Hola, Santi', pinPrompt: 'Ingresa tu PIN de 4 dígitos',
+      delAria: 'Borrar un dígito', pinWrong: 'PIN incorrecto. Intenta de nuevo.',
+      lockAria: 'Bloquear la app', profileAria: 'Abrir mi perfil', balanceLabel: 'Saldo en tus cuentas vinculadas',
+      acctCount: '{n} cuentas vinculadas', qrPay: 'Pago QR', addAcct: 'Registra cuenta de banco adicional',
+      recent: 'Movimientos recientes', exampleData: 'Datos de ejemplo',
+      yesterday: 'Ayer', mon: 'Lun', sun: 'Dom', today: 'Hoy', back: 'Volver',
+      myAccount: 'Mi cuenta', changePin: 'Cambiar PIN', language: 'Idioma', terms: 'Términos y condiciones',
+      logout: 'Cerrar sesión', logoutConfirm: 'Toca otra vez para cerrar sesión', soon: 'Disponible pronto',
+      fName: 'Nombre', fAddress: 'Dirección', fEmail: 'Correo electrónico', fPhone: 'Número de celular',
+      chgCur: 'Ingresa tu PIN actual', chgNew: 'Ingresa tu nuevo PIN', chgConfirm: 'Confirma tu nuevo PIN',
+      pinSame: 'El nuevo PIN debe ser distinto al actual.', pinMismatch: 'Los PIN no coinciden. Ingresa el nuevo PIN otra vez.',
+      pinUpdated: 'PIN actualizado',
+      finderAria: 'Simular escaneo de un código QR', hintTap: 'Toca para simular el escaneo', hintDone: 'QR detectado',
+      chooseAcct: 'Escoge tu cuenta bancaria', acctsAria: 'Cuentas bancarias vinculadas',
+      btnScan: 'Escanea un QR para continuar', btnPick: 'Elige una cuenta para pagar', btnPay: 'Pagar Bs {x}', btnBusy: 'Procesando…',
+      simNote: 'Prototipo con dinero simulado. No se mueve plata real.',
+      kind_savings: 'Caja de ahorro', kind_checking: 'Cuenta corriente', short: 'Saldo insuficiente', avail: 'Disponible',
+      paidTitle: 'Pago exitoso', paidSub: 'Tu pago llegó a Café Typica', rMerchant: 'Comercio', rPaidWith: 'Pagaste con',
+      rDate: 'Fecha', rRef: 'Comprobante', doneBtn: 'Listo',
+      linkTitle: 'Registra una cuenta', linkSub: 'Elige tu banco y escribe los últimos 4 dígitos de la cuenta.',
+      banksAria: 'Bancos disponibles', last4: 'Últimos 4 dígitos de la cuenta', linkBtn: 'Vincular cuenta',
+      linkNote: 'Prototipo: la cuenta se vincula de forma simulada, con un saldo de ejemplo.',
+      linked: 'Cuenta vinculada: {b} •••• {l}'
+    },
+    en: {
+      loading: 'Loading…', splashAria: 'Loading Bokiy', hello: 'Hi, Santi', pinPrompt: 'Enter your 4-digit PIN',
+      delAria: 'Delete a digit', pinWrong: 'Wrong PIN. Try again.',
+      lockAria: 'Lock the app', profileAria: 'Open my profile', balanceLabel: 'Balance across your linked accounts',
+      acctCount: '{n} linked accounts', qrPay: 'QR payment', addAcct: 'Add another bank account',
+      recent: 'Recent activity', exampleData: 'Sample data',
+      yesterday: 'Yesterday', mon: 'Mon', sun: 'Sun', today: 'Today', back: 'Back',
+      myAccount: 'My account', changePin: 'Change PIN', language: 'Language', terms: 'Terms and conditions',
+      logout: 'Log out', logoutConfirm: 'Tap again to log out', soon: 'Coming soon',
+      fName: 'Name', fAddress: 'Address', fEmail: 'Email', fPhone: 'Phone number',
+      chgCur: 'Enter your current PIN', chgNew: 'Enter your new PIN', chgConfirm: 'Confirm your new PIN',
+      pinSame: 'The new PIN must be different from the current one.', pinMismatch: "The PINs don't match. Enter the new PIN again.",
+      pinUpdated: 'PIN updated',
+      finderAria: 'Simulate scanning a QR code', hintTap: 'Tap to simulate scanning', hintDone: 'QR detected',
+      chooseAcct: 'Choose your bank account', acctsAria: 'Linked bank accounts',
+      btnScan: 'Scan a QR to continue', btnPick: 'Choose an account to pay', btnPay: 'Pay Bs {x}', btnBusy: 'Processing…',
+      simNote: 'Prototype with simulated money. No real money moves.',
+      kind_savings: 'Savings account', kind_checking: 'Checking account', short: 'Insufficient balance', avail: 'Available',
+      paidTitle: 'Payment successful', paidSub: 'Your payment reached Café Typica', rMerchant: 'Merchant', rPaidWith: 'Paid with',
+      rDate: 'Date', rRef: 'Receipt', doneBtn: 'Done',
+      linkTitle: 'Add an account', linkSub: 'Choose your bank and enter the last 4 digits of the account.',
+      banksAria: 'Available banks', last4: 'Last 4 digits of the account', linkBtn: 'Link account',
+      linkNote: 'Prototype: the account is linked in simulation, with a sample balance.',
+      linked: 'Account linked: {b} •••• {l}'
+    }
+  };
+  function t(k, v) {
+    var s = (I[lang] && I[lang][k]) || I.es[k] || k;
+    if (v) Object.keys(v).forEach(function (n) { s = s.replace('{' + n + '}', v[n]); });
+    return s;
+  }
+  function fmt(n) {
+    return new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+  }
+
+  /* ---------- Datos ---------- */
+  var accounts = [
+    { id: 'a1', bank: 'Banco Unión',                 tag: 'BU',  kind: 'savings',  last: '4821', balance: 5240.00 },
+    { id: 'a2', bank: 'Banco Nacional de Bolivia',   tag: 'BNB', kind: 'savings',  last: '1937', balance: 3115.50 },
+    { id: 'a3', bank: 'Banco Mercantil Santa Cruz',  tag: 'BM',  kind: 'checking', last: '7702', balance: 4100.00 },
+    { id: 'a4', bank: 'BancoSol',                    tag: 'BS',  kind: 'savings',  last: '0356', balance: 22.10 }
+  ];
+  var bankOptions = [
+    { tag: 'BB',  name: 'Banco BISA' },
+    { tag: 'BG',  name: 'Banco Ganadero' },
+    { tag: 'BE',  name: 'Banco Económico' },
+    { tag: 'FIE', name: 'Banco FIE' },
+    { tag: 'BF',  name: 'Banco Fassil' },
+    { tag: 'BP',  name: 'Banco Prodem' }
+  ];
+  var movs = [
+    { name: 'Farmacia Chávez', when: 'yesterday', amount: 64.00 },
+    { name: 'Teleférico Línea Roja', when: 'mon', amount: 3.00 },
+    { name: 'Mercado Rodríguez', when: 'sun', amount: 112.80 }
+  ];
+  var state = { scanned: false, selected: null, paying: false };
+  var linkState = { bank: null };
+  var seq = 4, ready = false, toastTimer = null;
+  var chgStep = 'cur', newPin = '';
+  var logoutArmed = false, logoutTimer = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var qsa = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+  var screens = {
+    pin: $('pin'), home: $('home'), profile: $('profile'), account: $('account'), lang: $('lang'),
+    pinchg: $('pinchg'), pay: $('pay'), done: $('done'), link: $('link')
+  };
+
+  function show(name) {
+    Object.keys(screens).forEach(function (k) { screens[k].hidden = k !== name; });
+    window.scrollTo(0, 0);
+  }
+  function total() { return accounts.reduce(function (s, a) { return s + a.balance; }, 0); }
+
+  function showToast(msg) {
+    var el = $('toast');
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 3500);
+  }
+  function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
+
+  /* ---------- Teclado PIN reutilizable ---------- */
+  var DEL_SVG = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9.5l-5 5M12 9.5l5 5"/></svg>';
+  function keysHtml() {
+    var h = '';
+    for (var i = 1; i <= 9; i++) h += '<button class="key" type="button" data-k="' + i + '">' + i + '</button>';
+    h += '<span class="key ghost" aria-hidden="true"></span>';
+    h += '<button class="key" type="button" data-k="0">0</button>';
+    h += '<button class="key ghost" type="button" data-k="del" data-i18n-aria="delAria">' + DEL_SVG + '</button>';
+    return h;
+  }
+  function makePad(dotsEl, msgEl, keypadEl, onDone) {
+    var entered = '', locked = false;
+    keypadEl.innerHTML = keysHtml();
+    function render() {
+      var d = dotsEl.children;
+      for (var i = 0; i < d.length; i++) d[i].className = i < entered.length ? 'on' : '';
+    }
+    var pad = {
+      reset: function (keepMsg) {
+        entered = ''; locked = false; dotsEl.className = 'dots'; render();
+        if (!keepMsg) msgEl.textContent = '';
+      },
+      ok: function (cb) {
+        dotsEl.className = 'dots ok';
+        setTimeout(function () { pad.reset(); if (cb) cb(); }, 450);
+      },
+      fail: function (msg) {
+        dotsEl.className = 'dots err';
+        msgEl.textContent = msg;
+        setTimeout(function () { pad.reset(true); }, 600);
+      },
+      press: function (k) {
+        if (locked || !ready) return;
+        if (k === 'del') { entered = entered.slice(0, -1); msgEl.textContent = ''; render(); return; }
+        if (entered.length >= 4) return;
+        if (entered.length === 0) msgEl.textContent = '';
+        entered += k; render();
+        if (entered.length === 4) { locked = true; onDone(entered, pad); }
+      }
+    };
+    keypadEl.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-k]');
+      if (b) pad.press(b.getAttribute('data-k'));
+    });
+    render();
+    return pad;
+  }
+
+  var loginPad = makePad($('dots'), $('pinMsg'), $('keypad'), function (code, pad) {
+    if (code === PIN) pad.ok(function () { renderHome(false); show('home'); });
+    else pad.fail(t('pinWrong'));
+  });
+  var chgPad = makePad($('dots2'), $('pinMsg2'), $('keypad2'), function (code, pad) {
+    if (chgStep === 'cur') {
+      if (code === PIN) { chgStep = 'new'; pad.reset(); renderChgPrompt(); } else pad.fail(t('pinWrong'));
+    } else if (chgStep === 'new') {
+      if (code === PIN) pad.fail(t('pinSame'));
+      else { newPin = code; chgStep = 'confirm'; pad.reset(); renderChgPrompt(); }
+    } else {
+      if (code === newPin) {
+        PIN = newPin;
+        pad.ok(function () { show('profile'); showToast(t('pinUpdated')); });
+      } else {
+        chgStep = 'new'; newPin = '';
+        pad.fail(t('pinMismatch')); renderChgPrompt();
+      }
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var pad = !screens.pin.hidden ? loginPad : (!screens.pinchg.hidden ? chgPad : null);
+    if (!pad) return;
+    if (/^[0-9]$/.test(e.key)) pad.press(e.key);
+    else if (e.key === 'Backspace') pad.press('del');
+  });
+
+  function renderChgPrompt() {
+    $('chgPrompt').textContent = t(chgStep === 'cur' ? 'chgCur' : (chgStep === 'new' ? 'chgNew' : 'chgConfirm'));
+  }
+  function openChangePin() {
+    chgStep = 'cur'; newPin = '';
+    chgPad.reset();
+    renderChgPrompt();
+    show('pinchg');
+  }
+
+  /* ---------- Splash ---------- */
+  function startApp() { $('splash').classList.add('out'); ready = true; }
+  function splashDelay() { return reduce ? 1200 : 3000; }
+  setTimeout(startApp, splashDelay());
+
+  function logout() {
+    hideToast();
+    ready = false;
+    var s = $('splash'), c = s.cloneNode(true);
+    c.classList.remove('out');
+    s.parentNode.replaceChild(c, s);
+    loginPad.reset();
+    show('pin');
+    setTimeout(startApp, splashDelay());
+  }
+
+  /* ---------- Inicio ---------- */
+  function renderHome(freshFirst) {
+    $('totalBalance').textContent = 'Bs ' + fmt(total());
+    $('acctCount').textContent = t('acctCount', { n: accounts.length });
+    $('movs').innerHTML = movs.map(function (m, i) {
+      return '<li class="' + (freshFirst && i === 0 ? 'fresh' : '') + '"><div class="who"><b>' + m.name + '</b><span>' + t(m.when) + '</span></div>' +
+             '<span class="neg">− Bs ' + fmt(m.amount) + '</span></li>';
+    }).join('');
+  }
+
+  /* ---------- Perfil ---------- */
+  function renderLogout() { $('logoutTxt').textContent = t(logoutArmed ? 'logoutConfirm' : 'logout'); }
+  function renderLangs() {
+    var opts = [{ code: 'es', name: 'Español', tag: 'ES' }, { code: 'en', name: 'English', tag: 'EN' }];
+    $('langs').innerHTML = opts.map(function (o) {
+      return '<label class="acct"><input type="radio" name="lang" value="' + o.code + '"' + (lang === o.code ? ' checked' : '') + '>' +
+        '<span class="bank-badge">' + o.tag + '</span><span class="info"><b>' + o.name + '</b></span><span class="radio" aria-hidden="true"></span></label>';
+    }).join('');
+  }
+
+  /* ---------- Pago QR ---------- */
+  function renderAccounts() {
+    $('accounts').innerHTML = accounts.map(function (a) {
+      var short = a.balance < AMOUNT;
+      return '<label class="acct">' +
+        '<input type="radio" name="acct" value="' + a.id + '"' + (short ? ' disabled' : '') + (state.selected === a.id ? ' checked' : '') + '>' +
+        '<span class="bank-badge">' + a.tag + '</span>' +
+        '<span class="info"><b>' + a.bank + '</b><span>' + t('kind_' + a.kind) + ' •••• ' + a.last + '</span></span>' +
+        '<span class="bal">Bs ' + fmt(a.balance) + (short ? '<small class="warn">' + t('short') + '</small>' : '<small>' + t('avail') + '</small>') + '</span>' +
+        '<span class="radio" aria-hidden="true"></span>' +
+        '</label>';
+    }).join('');
+  }
+  function renderHint() { $('hint').textContent = t(state.scanned ? 'hintDone' : 'hintTap'); }
+  function updatePayBtn() {
+    var b = $('payBtn');
+    if (state.paying) { b.disabled = true; b.textContent = t('btnBusy'); return; }
+    if (!state.scanned) { b.disabled = true; b.textContent = t('btnScan'); return; }
+    if (!state.selected) { b.disabled = true; b.textContent = t('btnPick'); return; }
+    b.disabled = false; b.textContent = t('btnPay', { x: fmt(AMOUNT) });
+  }
+
+  /* QR de muestra: cuadrícula 25x25 con tres marcadores de esquina y relleno pseudoaleatorio fijo */
+  function drawQr() {
+    var n = 25, seed = 7, cells = '';
+    function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+    function inFinder(x, y) { return (x < 7 && y < 7) || (x > 17 && y < 7) || (x < 7 && y > 17); }
+    function finderOn(x, y) {
+      var fx = x > 17 ? x - 18 : x, fy = y > 17 ? y - 18 : y;
+      var ring = Math.max(Math.abs(fx - 3), Math.abs(fy - 3));
+      return ring === 3 || ring <= 1;
+    }
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      var on = inFinder(x, y) ? finderOn(x, y) : rnd() > 0.52;
+      if (on) cells += '<rect x="' + x + '" y="' + y + '" width="1" height="1"/>';
+    }
+    $('qrSvg').innerHTML = '<rect width="25" height="25" fill="#fff" rx="1"/><g fill="#0B1411">' + cells + '</g>';
+  }
+
+  function scan() {
+    if (state.scanned) return;
+    state.scanned = true;
+    $('finder').classList.add('scanned');
+    renderHint();
+    $('merchant').classList.add('show');
+    $('merchantTotal').textContent = 'Bs ' + fmt(AMOUNT);
+    updatePayBtn();
+  }
+  function openPay() {
+    state = { scanned: false, selected: null, paying: false };
+    $('finder').classList.remove('scanned');
+    $('merchant').classList.remove('show');
+    renderHint();
+    renderAccounts();
+    updatePayBtn();
+    show('pay');
+  }
+  function pay() {
+    if (!state.scanned || !state.selected || state.paying) return;
+    state.paying = true;
+    updatePayBtn();
+    setTimeout(function () {
+      var acct = accounts.filter(function (a) { return a.id === state.selected; })[0];
+      acct.balance = Math.round((acct.balance - AMOUNT) * 100) / 100;
+      var now = new Date();
+      var ref = 'BK-' + String(Math.floor(100000 + Math.random() * 900000));
+      movs.unshift({ name: 'Café Typica', when: 'today', amount: AMOUNT });
+      $('doneAmount').textContent = 'Bs ' + fmt(AMOUNT);
+      $('doneAcct').textContent = acct.bank + ' •••• ' + acct.last;
+      $('doneDate').textContent = now.toLocaleString(lang === 'en' ? 'en-US' : 'es-BO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      $('doneRef').textContent = ref;
+      var chk = document.querySelector('.check');
+      chk.parentNode.replaceChild(chk.cloneNode(true), chk);
+      state.paying = false;
+      show('done');
+    }, 1200);
+  }
+
+  /* ---------- Registrar cuenta ---------- */
+  function renderBanks() {
+    $('banks').innerHTML = bankOptions.map(function (b, i) {
+      return '<label class="acct">' +
+        '<input type="radio" name="bank" value="' + i + '"' + (linkState.bank === i ? ' checked' : '') + '>' +
+        '<span class="bank-badge">' + b.tag + '</span>' +
+        '<span class="info"><b>' + b.name + '</b></span>' +
+        '<span class="radio" aria-hidden="true"></span>' +
+        '</label>';
+    }).join('');
+  }
+  function updateLinkBtn() {
+    $('linkBtn').disabled = !(linkState.bank !== null && $('last4').value.length === 4);
+  }
+  function openLink() {
+    linkState.bank = null;
+    $('last4').value = '';
+    renderBanks();
+    updateLinkBtn();
+    show('link');
+  }
+  function linkAccount() {
+    if ($('linkBtn').disabled) return;
+    var b = bankOptions[linkState.bank];
+    var last = $('last4').value;
+    seq += 1;
+    accounts.push({ id: 'a' + seq, bank: b.name, tag: b.tag, kind: 'savings', last: last, balance: 1500.00 });
+    renderHome(false);
+    show('home');
+    showToast(t('linked', { b: b.name, l: last }));
+  }
+
+  /* ---------- Aplicar idioma ---------- */
+  function applyLang() {
+    document.documentElement.lang = lang;
+    qsa('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
+    qsa('[data-i18n-aria]').forEach(function (el) { el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))); });
+    $('langVal').textContent = lang === 'en' ? 'English' : 'Español';
+    renderHome(false);
+    renderAccounts();
+    renderBanks();
+    renderHint();
+    updatePayBtn();
+    renderChgPrompt();
+    renderLogout();
+    if (state.scanned) $('merchantTotal').textContent = 'Bs ' + fmt(AMOUNT);
+  }
+
+  /* ---------- Eventos ---------- */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-back]');
+    if (b) show(b.getAttribute('data-back'));
+  });
+  $('lockBtn').addEventListener('click', function () { loginPad.reset(); show('pin'); });
+  $('profileBtn').addEventListener('click', function () { show('profile'); });
+  $('rowAccount').addEventListener('click', function () { show('account'); });
+  $('rowPin').addEventListener('click', openChangePin);
+  $('rowLang').addEventListener('click', function () { renderLangs(); show('lang'); });
+  $('rowTerms').addEventListener('click', function () { showToast(t('soon')); });
+  $('rowLogout').addEventListener('click', function () {
+    if (!logoutArmed) {
+      logoutArmed = true; renderLogout();
+      clearTimeout(logoutTimer);
+      logoutTimer = setTimeout(function () { logoutArmed = false; renderLogout(); }, 3000);
+    } else {
+      clearTimeout(logoutTimer); logoutArmed = false; renderLogout();
+      logout();
+    }
+  });
+  $('langs').addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'lang') { lang = e.target.value; applyLang(); }
+  });
+  $('openPay').addEventListener('click', openPay);
+  $('openLink').addEventListener('click', openLink);
+  $('finder').addEventListener('click', scan);
+  $('accounts').addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'acct') { state.selected = e.target.value; updatePayBtn(); }
+  });
+  $('payBtn').addEventListener('click', pay);
+  $('doneBtn').addEventListener('click', function () { renderHome(true); show('home'); });
+  $('banks').addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'bank') { linkState.bank = parseInt(e.target.value, 10); updateLinkBtn(); }
+  });
+  $('last4').addEventListener('input', function (e) {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+    updateLinkBtn();
+  });
+  $('linkBtn').addEventListener('click', linkAccount);
+
+  drawQr();
+  applyLang();
+})();
+</script>
+
+</body>
+</html>
