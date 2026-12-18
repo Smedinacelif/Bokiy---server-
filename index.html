@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bokiy</title>
-<meta name="claude:search" content="Prototipo interactivo de Bokiy, una app de pagos con QR para Bolivia. Empieza con un logo animado BK y un PIN de 4 dígitos con teclado numérico, y luego permite pagar con QR eligiendo una cuenta bancaria, registrar otra cuenta, ver el perfil (mi cuenta, cambiar PIN, idioma español o inglés, cerrar sesión). Todo con dinero simulado.">
+<meta name="claude:search" content="Prototipo interactivo de Bokiy, una app de pagos con QR para Bolivia. Se crea una cuenta con número de celular, código de verificación, PIN de 4 dígitos y datos personales, o se inicia sesión. Luego se paga con QR eligiendo una cuenta bancaria vinculada, se registran más cuentas y se ve el perfil en español o inglés. Todo con dinero simulado, como una billetera móvil.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
@@ -104,7 +104,7 @@
 
   /* PIN */
   .pin { align-items: center; text-align: center; justify-content: center; gap: 22px; }
-  #pinchg { justify-content: flex-start; }
+  #pinchg, #regpin { justify-content: flex-start; }
   .pin h1 { font-family: var(--font-display); font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
   .dots { display: flex; gap: 18px; justify-content: center; }
   .dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--brand); transition: background .12s, border-color .12s; }
@@ -236,6 +236,37 @@
   .receipt dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
   .success .actions-one { width: 100%; }
 
+  /* Bienvenida y registro */
+  .welcome { gap: 28px; }
+  .welcome .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .pill { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 13px; }
+  .hero { display: flex; flex-direction: column; gap: 14px; margin-block: auto; }
+  .hero h1 { font-family: var(--font-display); font-size: 38px; line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; }
+  .hero p { color: var(--muted); font-size: 16px; max-width: 34ch; }
+  .chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); }
+  .qr-chip { width: 42px; height: 42px; border-radius: 12px; background: var(--sun); color: var(--sun-ink); display: grid; place-items: center; }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .ghost-btn { width: 100%; border: 2px solid var(--line); border-radius: 16px; padding: 16px; background: transparent; color: var(--ink); font-family: var(--font-display); font-size: 17px; font-weight: 600; }
+  #pinOther { align-self: center; }
+  .signup { text-align: center; color: var(--muted); }
+  .signup .linkish { margin-left: 4px; }
+  .stepbar { display: flex; flex-direction: column; gap: 6px; }
+  .stepbar .segs { display: flex; gap: 6px; }
+  .stepbar .segs i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .stepbar .segs i.on { background: var(--brand); }
+  .stepbar small { color: var(--muted); font-size: 12px; }
+  .pin .stepbar { width: 100%; text-align: left; }
+  .phone { display: flex; gap: 10px; }
+  .phone .cc { flex: none; border: 2px solid var(--line); background: var(--surface); border-radius: 14px; padding: 14px; font-size: 20px; font-weight: 600; }
+  .phone input { flex: 1; min-width: 0; }
+  .field input.plain { letter-spacing: 0; font-size: 17px; font-weight: 400; }
+  .field-msg { min-height: 20px; font-size: 14px; color: var(--danger); font-weight: 500; }
+  .linkish { border: 0; background: none; padding: 0; color: var(--brand); font-weight: 600; text-decoration: underline; align-self: flex-start; }
+  .check-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .check-row input { width: 22px; height: 22px; accent-color: var(--brand); margin: 0; }
+  .list li.empty { justify-content: center; color: var(--muted); padding: 22px 16px; text-align: center; }
+  .note-card { display: flex; flex-direction: column; gap: 14px; align-items: stretch; text-align: center; background: var(--surface); border: 1px dashed var(--line); border-radius: 16px; padding: 20px 16px; color: var(--muted); }
+
   @media (prefers-reduced-motion: reduce) {
     .ltr.b, .ltr.k { animation: none; opacity: 1; }
     .ring, .ring2, .fresh, .dots.err { animation: none; }
@@ -263,22 +294,134 @@
 
 <div class="app">
 
+  <!-- BIENVENIDA -->
+  <section class="screen welcome" id="welcome">
+    <div class="top">
+      <div class="logo"><span class="logo-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.5" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.5" fill="#fff"/><rect x="1" y="9" width="6" height="6" rx="1.5" fill="#fff"/><rect x="10" y="10" width="4" height="4" rx="1" fill="#F5B921"/></svg></span> bokiy</div>
+      <button class="pill" id="langToggle" type="button"></button>
+    </div>
+    <div class="hero">
+      <div class="chips" aria-hidden="true">
+        <span class="bank-badge">BU</span><span class="bank-badge">BNB</span><span class="bank-badge">BM</span><span class="bank-badge">BS</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <span class="qr-chip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="7" y="7" width="4" height="4" rx="1"/><rect x="13" y="7" width="4" height="4" rx="1"/><rect x="7" y="13" width="4" height="4" rx="1"/><path d="M13 13h4v4"/></svg></span>
+      </div>
+      <h1 data-i18n="wTitle">Todos tus bancos en un solo QR</h1>
+      <p data-i18n="wSub">Vincula tus cuentas y paga con la que quieras, sin llevar tarjetas.</p>
+    </div>
+    <div class="stack">
+      <h2 class="title" data-i18n="lpTitle">Inicia sesión</h2>
+      <label class="field" for="lphone">
+        <span data-i18n="fPhone">Número de celular</span>
+        <span class="phone"><span class="cc">+591</span><input id="lphone" type="tel" inputmode="numeric" maxlength="8" autocomplete="tel-national" placeholder="7XXXXXXX"></span>
+      </label>
+      <p class="field-msg" id="lphoneMsg" role="alert"></p>
+      <button class="pay-btn" id="lphoneBtn" type="button" disabled data-i18n="next">Continuar</button>
+      <p class="signup"><span data-i18n="noAcct">¿No tienes cuenta?</span> <button class="linkish" id="wCreate" type="button" data-i18n="wCreateLink">Regístrate</button></p>
+      <p class="note" data-i18n="demoHint">Prototipo. Cuenta de prueba: 7000 0000, PIN 1983</p>
+    </div>
+  </section>
+
+  <!-- REGISTRO 1: CELULAR -->
+  <section class="screen" id="regphone" hidden>
+    <button class="back" type="button" data-back="welcome"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> <span data-i18n="back">Volver</span></button>
+    <div class="stepbar" data-step="1"></div>
+    <div>
+      <h1 class="title" data-i18n="rpTitle">¿Cuál es tu número de celular?</h1>
+      <p class="tag" style="margin-top:6px" data-i18n="rpSub">Te enviaremos un código para verificarlo.</p>
+    </div>
+    <label class="field" for="rphone">
+      <span data-i18n="fPhone">Número de celular</span>
+      <span class="phone"><span class="cc">+591</span><input id="rphone" type="tel" inputmode="numeric" maxlength="8" autocomplete="tel-national" placeholder="7XXXXXXX"></span>
+    </label>
+    <p class="field-msg" id="rphoneMsg" role="alert"></p>
+    <div class="paybar">
+      <button class="pay-btn" id="rphoneBtn" type="button" disabled data-i18n="next">Continuar</button>
+    </div>
+  </section>
+
+  <!-- REGISTRO 2: CÓDIGO -->
+  <section class="screen" id="regcode" hidden>
+    <button class="back" type="button" data-back="regphone"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> <span data-i18n="back">Volver</span></button>
+    <div class="stepbar" data-step="2"></div>
+    <div>
+      <h1 class="title" data-i18n="rcTitle">Escribe el código</h1>
+      <p class="tag" style="margin-top:6px" id="rcSub"></p>
+    </div>
+    <label class="field" for="rcode">
+      <span data-i18n="codeLabel">Código de 6 dígitos</span>
+      <input id="rcode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+    </label>
+    <p class="field-msg" id="rcodeMsg" role="alert"></p>
+    <button class="linkish" id="resend" type="button" data-i18n="resend">Reenviar código</button>
+    <div class="paybar">
+      <button class="pay-btn" id="rcodeBtn" type="button" disabled data-i18n="verify">Verificar</button>
+      <p class="note" data-i18n="codeHint">Prototipo: el código de prueba es 123456. No se envía ningún SMS.</p>
+    </div>
+  </section>
+
+  <!-- REGISTRO 3: PIN -->
+  <section class="screen pin" id="regpin" hidden>
+    <button class="back" type="button" data-back="regcode"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> <span data-i18n="back">Volver</span></button>
+    <div class="stepbar" data-step="3"></div>
+    <div>
+      <h1 id="rpinTitle"></h1>
+      <p class="tag" style="margin-top:4px" id="rpinPrompt"></p>
+    </div>
+    <div class="dots" id="dots3" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p class="pin-msg" id="pinMsg3" role="alert"></p>
+    <div class="keypad" id="keypad3"></div>
+  </section>
+
+  <!-- REGISTRO 4: DATOS -->
+  <section class="screen" id="regdata" hidden>
+    <button class="back" id="backRegData" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> <span data-i18n="back">Volver</span></button>
+    <div class="stepbar" data-step="4"></div>
+    <div>
+      <h1 class="title" data-i18n="rdTitle">Tus datos</h1>
+      <p class="tag" style="margin-top:6px" data-i18n="rdSub">Los usamos para identificarte cuando vincules tus bancos.</p>
+    </div>
+    <label class="field" for="rname">
+      <span data-i18n="fFullName">Nombre completo</span>
+      <input class="plain" id="rname" type="text" autocomplete="name" maxlength="80" placeholder="Ana Pérez">
+    </label>
+    <label class="field" for="remail">
+      <span data-i18n="fEmail">Correo electrónico</span>
+      <input class="plain" id="remail" type="email" autocomplete="email" maxlength="120" placeholder="ana@correo.com">
+    </label>
+    <label class="field" for="raddress">
+      <span data-i18n="fAddress">Dirección</span>
+      <input class="plain" id="raddress" type="text" autocomplete="street-address" maxlength="120" placeholder="Calle, número, zona, ciudad">
+    </label>
+    <div class="check-row">
+      <input id="rterms" type="checkbox">
+      <label for="rterms" data-i18n="acceptPre">Acepto los</label>
+      <button class="linkish" id="rTermsLink" type="button" data-i18n="terms">Términos y condiciones</button>
+    </div>
+    <div class="paybar">
+      <button class="pay-btn" id="rdataBtn" type="button" disabled data-i18n="createBtn">Crear mi cuenta</button>
+      <p class="note" data-i18n="dataNote">Completa todos los campos y acepta los términos para continuar.</p>
+    </div>
+  </section>
+
   <!-- PIN -->
-  <section class="screen pin" id="pin">
+  <section class="screen pin" id="pin" hidden>
     <div class="logo">
       <span class="logo-mark" aria-hidden="true">
         <svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.5" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.5" fill="#fff"/><rect x="1" y="9" width="6" height="6" rx="1.5" fill="#fff"/><rect x="10" y="10" width="4" height="4" rx="1" fill="#F5B921"/></svg>
       </span>
       bokiy
     </div>
-    <div class="avatar big" aria-hidden="true">S</div>
+    <div class="avatar big av-init" id="avPin" aria-hidden="true">S</div>
     <div>
-      <h1 data-i18n="hello">Hola, Santi</h1>
+      <h1 id="helloPin">Hola, Santi</h1>
       <p class="tag" style="margin-top:4px" data-i18n="pinPrompt">Ingresa tu PIN de 4 dígitos</p>
+      <p class="tag" id="pinWho" style="margin-top:2px"></p>
     </div>
     <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <p class="pin-msg" id="pinMsg" role="alert"></p>
     <div class="keypad" id="keypad"></div>
+    <button class="linkish" id="pinOther" type="button" data-i18n="otherNumber">Usar otro número</button>
   </section>
 
   <!-- INICIO -->
@@ -290,10 +433,10 @@
         </span>
         bokiy
       </button>
-      <button class="avatar" id="profileBtn" type="button" data-i18n-aria="profileAria" aria-label="Abrir mi perfil">S</button>
+      <button class="avatar av-init" id="profileBtn" type="button" data-i18n-aria="profileAria" aria-label="Abrir mi perfil">S</button>
     </div>
 
-    <h1 class="greeting" data-i18n="hello">Hola, Santi</h1>
+    <h1 class="greeting" id="helloHome">Hola, Santi</h1>
 
     <div class="balance">
       <small data-i18n="balanceLabel">Saldo en tus cuentas vinculadas</small>
@@ -314,7 +457,7 @@
 
     <div class="section-head">
       <h2 data-i18n="recent">Movimientos recientes</h2>
-      <span class="tag" data-i18n="exampleData">Datos de ejemplo</span>
+      <span class="tag" id="exTag" data-i18n="exampleData">Datos de ejemplo</span>
     </div>
     <ul class="list" id="movs"></ul>
   </section>
@@ -326,8 +469,8 @@
       <span data-i18n="back">Volver</span>
     </button>
     <div class="pro-head">
-      <div class="avatar big" aria-hidden="true">S</div>
-      <h1 class="title">Santiago Medinaceli</h1>
+      <div class="avatar big av-init" aria-hidden="true">S</div>
+      <h1 class="title" id="profName">Santiago Medinaceli</h1>
     </div>
     <ul class="list menu">
       <li><button class="row" id="rowAccount" type="button"><span data-i18n="myAccount">Mi cuenta</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
@@ -346,12 +489,12 @@
     </button>
     <h1 class="title" data-i18n="myAccount">Mi cuenta</h1>
     <ul class="list">
-      <li><div class="who"><span data-i18n="fName">Nombre</span><b>Santiago Medinaceli</b></div></li>
-      <li><div class="who"><span data-i18n="fAddress">Dirección</span><b>Calle Ejemplo 123, Sopocachi, La Paz</b></div></li>
-      <li><div class="who"><span data-i18n="fEmail">Correo electrónico</span><b>santiago@ejemplo.com</b></div></li>
-      <li><div class="who"><span data-i18n="fPhone">Número de celular</span><b>+591 7000 0000</b></div></li>
+      <li><div class="who"><span data-i18n="fName">Nombre</span><b id="accName">Santiago Medinaceli</b></div></li>
+      <li><div class="who"><span data-i18n="fAddress">Dirección</span><b id="accAddress">Calle Ejemplo 123, Sopocachi, La Paz</b></div></li>
+      <li><div class="who"><span data-i18n="fEmail">Correo electrónico</span><b id="accEmail">santiago@ejemplo.com</b></div></li>
+      <li><div class="who"><span data-i18n="fPhone">Número de celular</span><b id="accPhone">+591 7000 0000</b></div></li>
     </ul>
-    <p class="tag" data-i18n="exampleData">Datos de ejemplo</p>
+    <p class="tag" id="accNote" data-i18n="exampleData">Datos de ejemplo</p>
   </section>
 
   <!-- IDIOMA -->
@@ -460,14 +603,13 @@
 <script>
 (function () {
   var AMOUNT = 38.5;
-  var PIN = '1983';
   var lang = 'es';
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- Idiomas (solo español e inglés) ---------- */
   var I = {
     es: {
-      loading: 'Cargando…', splashAria: 'Cargando Bokiy', hello: 'Hola, Santi', pinPrompt: 'Ingresa tu PIN de 4 dígitos',
+      loading: 'Cargando…', splashAria: 'Cargando Bokiy', hello: 'Hola, {n}', pinPrompt: 'Ingresa tu PIN de 4 dígitos',
       delAria: 'Borrar un dígito', pinWrong: 'PIN incorrecto. Intenta de nuevo.',
       lockAria: 'Bloquear la app', profileAria: 'Abrir mi perfil', balanceLabel: 'Saldo en tus cuentas vinculadas',
       acctCount: '{n} cuentas vinculadas', qrPay: 'Pago QR', addAcct: 'Registra cuenta de banco adicional',
@@ -489,10 +631,43 @@
       linkTitle: 'Registra una cuenta', linkSub: 'Elige tu banco y escribe los últimos 4 dígitos de la cuenta.',
       banksAria: 'Bancos disponibles', last4: 'Últimos 4 dígitos de la cuenta', linkBtn: 'Vincular cuenta',
       linkNote: 'Prototipo: la cuenta se vincula de forma simulada, con un saldo de ejemplo.',
-      linked: 'Cuenta vinculada: {b} •••• {l}'
+      linked: 'Cuenta vinculada: {b} •••• {l}',
+      wTitle: 'Todos tus bancos en un solo QR',
+      wSub: 'Vincula tus cuentas y paga con la que quieras, sin llevar tarjetas.',
+      wCreate: 'Crear cuenta', wLogin: 'Ya tengo cuenta', langOther: 'English', next: 'Continuar',
+      stepOf: 'Paso {n} de {t}',
+      lpTitle: 'Inicia sesión', lpSub: 'Escribe tu número de celular.',
+      demoHint: 'Prototipo. Cuenta de prueba: 7000 0000, PIN 1983',
+      phoneBad: 'Escribe un número de 8 dígitos que empiece con 6 o 7.',
+      noAccountPhone: 'No encontramos una cuenta con ese número. Puedes crear una.',
+      phoneTaken: 'Este número ya tiene una cuenta. Inicia sesión.',
+      rpTitle: '¿Cuál es tu número de celular?', rpSub: 'Te enviaremos un código para verificarlo.',
+      rcTitle: 'Escribe el código', rcSub: 'Enviamos un código de 6 dígitos al +591 {p}.',
+      codeLabel: 'Código de 6 dígitos', codeBad: 'Código incorrecto. Revisa e intenta otra vez.',
+      codeHint: 'Prototipo: el código de prueba es 123456. No se envía ningún SMS.',
+      resend: 'Reenviar código', resent: 'Código reenviado (simulado)', verify: 'Verificar',
+      rpinCreate: 'Crea tu PIN', rpinCreateSub: 'Lo usarás para entrar y confirmar tus pagos.',
+      rpinConfirm: 'Confirma tu PIN', rpinConfirmSub: 'Escríbelo otra vez.',
+      pinWeak: 'Elige un PIN menos obvio, sin números repetidos ni seguidos.',
+      pinNoMatch: 'Los PIN no coinciden. Crea tu PIN otra vez.',
+      rdTitle: 'Tus datos', rdSub: 'Los usamos para identificarte cuando vincules tus bancos.',
+      fFullName: 'Nombre completo', dataNote: 'Completa todos los campos y acepta los términos para continuar.',
+      acceptPre: 'Acepto los', createBtn: 'Crear mi cuenta',
+      welcomeToast: '¡Bienvenido, {n}! Vincula tu primera cuenta para pagar.',
+      noAccts: 'Aún no tienes cuentas vinculadas', acctCount1: '1 cuenta vinculada',
+      noMovs: 'Aún no tienes movimientos.', noAcctsPay: 'Primero registra una cuenta bancaria para poder pagar.',
+      btnNoAcct: 'Registra una cuenta para pagar', addAcctShort: 'Registrar cuenta',
+      noAcct: '¿No tienes cuenta?', wCreateLink: 'Regístrate',
+      createdToast: 'Cuenta creada. Inicia sesión con tu celular y tu PIN.',
+      helloGeneric: 'Bienvenido',
+      otherNumber: 'Usar otro número',
+      tooMany: 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
+      netError: 'No pudimos conectar con el servidor. Intenta de nuevo.',
+      sessionExpired: 'Tu sesión venció. Inicia sesión otra vez.',
+      dataBad: 'Revisa tus datos e intenta otra vez.'
     },
     en: {
-      loading: 'Loading…', splashAria: 'Loading Bokiy', hello: 'Hi, Santi', pinPrompt: 'Enter your 4-digit PIN',
+      loading: 'Loading…', splashAria: 'Loading Bokiy', hello: 'Hi, {n}', pinPrompt: 'Enter your 4-digit PIN',
       delAria: 'Delete a digit', pinWrong: 'Wrong PIN. Try again.',
       lockAria: 'Lock the app', profileAria: 'Open my profile', balanceLabel: 'Balance across your linked accounts',
       acctCount: '{n} linked accounts', qrPay: 'QR payment', addAcct: 'Add another bank account',
@@ -514,7 +689,40 @@
       linkTitle: 'Add an account', linkSub: 'Choose your bank and enter the last 4 digits of the account.',
       banksAria: 'Available banks', last4: 'Last 4 digits of the account', linkBtn: 'Link account',
       linkNote: 'Prototype: the account is linked in simulation, with a sample balance.',
-      linked: 'Account linked: {b} •••• {l}'
+      linked: 'Account linked: {b} •••• {l}',
+      wTitle: 'All your banks in one QR',
+      wSub: 'Link your accounts and pay with whichever you like, no cards needed.',
+      wCreate: 'Create account', wLogin: 'I already have an account', langOther: 'Español', next: 'Continue',
+      stepOf: 'Step {n} of {t}',
+      lpTitle: 'Log in', lpSub: 'Enter your mobile number.',
+      demoHint: 'Prototype. Test account: 7000 0000, PIN 1983',
+      phoneBad: 'Enter an 8-digit number starting with 6 or 7.',
+      noAccountPhone: "We couldn't find an account with that number. You can create one.",
+      phoneTaken: 'This number already has an account. Log in.',
+      rpTitle: "What's your mobile number?", rpSub: "We'll send you a code to verify it.",
+      rcTitle: 'Enter the code', rcSub: 'We sent a 6-digit code to +591 {p}.',
+      codeLabel: '6-digit code', codeBad: 'Wrong code. Check it and try again.',
+      codeHint: 'Prototype: the test code is 123456. No SMS is sent.',
+      resend: 'Resend code', resent: 'Code resent (simulated)', verify: 'Verify',
+      rpinCreate: 'Create your PIN', rpinCreateSub: "You'll use it to log in and confirm payments.",
+      rpinConfirm: 'Confirm your PIN', rpinConfirmSub: 'Enter it once more.',
+      pinWeak: 'Pick a less obvious PIN, without repeated or sequential digits.',
+      pinNoMatch: "The PINs don't match. Create your PIN again.",
+      rdTitle: 'Your details', rdSub: 'We use them to identify you when you link your banks.',
+      fFullName: 'Full name', dataNote: 'Fill in every field and accept the terms to continue.',
+      acceptPre: 'I accept the', createBtn: 'Create my account',
+      welcomeToast: 'Welcome, {n}! Link your first account to start paying.',
+      noAccts: 'No linked accounts yet', acctCount1: '1 linked account',
+      noMovs: 'No activity yet.', noAcctsPay: 'Link a bank account first so you can pay.',
+      btnNoAcct: 'Link an account to pay', addAcctShort: 'Link an account',
+      noAcct: "Don't have an account?", wCreateLink: 'Sign up',
+      createdToast: 'Account created. Log in with your mobile number and PIN.',
+      helloGeneric: 'Welcome',
+      otherNumber: 'Use another number',
+      tooMany: 'Too many attempts. Wait a few minutes and try again.',
+      netError: "We couldn't reach the server. Try again.",
+      sessionExpired: 'Your session expired. Log in again.',
+      dataBad: 'Check your details and try again.'
     }
   };
   function t(k, v) {
@@ -527,7 +735,7 @@
   }
 
   /* ---------- Datos ---------- */
-  var accounts = [
+  var demoAccounts = [
     { id: 'a1', bank: 'Banco Unión',                 tag: 'BU',  kind: 'savings',  last: '4821', balance: 5240.00 },
     { id: 'a2', bank: 'Banco Nacional de Bolivia',   tag: 'BNB', kind: 'savings',  last: '1937', balance: 3115.50 },
     { id: 'a3', bank: 'Banco Mercantil Santa Cruz',  tag: 'BM',  kind: 'checking', last: '7702', balance: 4100.00 },
@@ -541,11 +749,19 @@
     { tag: 'BF',  name: 'Banco Fassil' },
     { tag: 'BP',  name: 'Banco Prodem' }
   ];
-  var movs = [
+  var demoMovs = [
     { name: 'Farmacia Chávez', when: 'yesterday', amount: 64.00 },
     { name: 'Teleférico Línea Roja', when: 'mon', amount: 3.00 },
     { name: 'Mercado Rodríguez', when: 'sun', amount: 112.80 }
   ];
+  var DEMO = '70000000';
+  var users = {};
+  users[DEMO] = {
+    demo: true, phone: DEMO, name: 'Santiago Medinaceli', first: 'Santi',
+    address: 'Calle Ejemplo 123, Sopocachi, La Paz', email: 'santiago@ejemplo.com', pin: '1983',
+    accounts: demoAccounts, movs: demoMovs
+  };
+  var me = users[DEMO], accounts = me.accounts, movs = me.movs;
   var state = { scanned: false, selected: null, paying: false };
   var linkState = { bank: null };
   var seq = 4, ready = false, toastTimer = null;
@@ -556,7 +772,9 @@
   var qsa = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var screens = {
     pin: $('pin'), home: $('home'), profile: $('profile'), account: $('account'), lang: $('lang'),
-    pinchg: $('pinchg'), pay: $('pay'), done: $('done'), link: $('link')
+    pinchg: $('pinchg'), pay: $('pay'), done: $('done'), link: $('link'),
+    welcome: $('welcome'), regphone: $('regphone'),
+    regcode: $('regcode'), regpin: $('regpin'), regdata: $('regdata')
   };
 
   function show(name) {
@@ -621,29 +839,49 @@
     return pad;
   }
 
+  function afterLogin() {
+    renderHome(false); show('home');
+    if (me.fresh) { me.fresh = false; showToast(t('welcomeToast', { n: me.first })); }
+  }
   var loginPad = makePad($('dots'), $('pinMsg'), $('keypad'), function (code, pad) {
-    if (code === PIN) pad.ok(function () { renderHome(false); show('home'); });
+    if (REMOTE) {
+      call('POST', '/auth/login', { phone: me.phone, pin: code })
+        .then(function (r) { token = r.token; return loadRemote(); })
+        .then(function () { pad.ok(afterLogin); })
+        .catch(function (e) { token = null; pad.fail(errMsg(e, 'pinWrong')); });
+      return;
+    }
+    if (code === me.pin) pad.ok(afterLogin);
     else pad.fail(t('pinWrong'));
   });
   var chgPad = makePad($('dots2'), $('pinMsg2'), $('keypad2'), function (code, pad) {
     if (chgStep === 'cur') {
-      if (code === PIN) { chgStep = 'new'; pad.reset(); renderChgPrompt(); } else pad.fail(t('pinWrong'));
+      if (REMOTE) { chgCur = code; chgStep = 'new'; pad.reset(); renderChgPrompt(); }
+      else if (code === me.pin) { chgStep = 'new'; pad.reset(); renderChgPrompt(); }
+      else pad.fail(t('pinWrong'));
     } else if (chgStep === 'new') {
-      if (code === PIN) pad.fail(t('pinSame'));
+      if (code === (REMOTE ? chgCur : me.pin)) pad.fail(t('pinSame'));
+      else if (weakPin(code)) pad.fail(t('pinWeak'));
       else { newPin = code; chgStep = 'confirm'; pad.reset(); renderChgPrompt(); }
-    } else {
-      if (code === newPin) {
-        PIN = newPin;
+    } else if (code !== newPin) {
+      chgStep = 'new'; newPin = '';
+      pad.fail(t('pinMismatch')); renderChgPrompt();
+    } else if (REMOTE) {
+      call('POST', '/me/pin', { current_pin: chgCur, new_pin: newPin }).then(function () {
         pad.ok(function () { show('profile'); showToast(t('pinUpdated')); });
-      } else {
-        chgStep = 'new'; newPin = '';
-        pad.fail(t('pinMismatch')); renderChgPrompt();
-      }
+      }).catch(function (e) {
+        if (e && e.status === 401) { pad.reset(); apiFail(e, 'netError'); return; }
+        chgStep = 'cur'; chgCur = ''; newPin = '';
+        pad.fail(errMsg(e, 'pinWrong')); renderChgPrompt();
+      });
+    } else {
+      me.pin = newPin;
+      pad.ok(function () { show('profile'); showToast(t('pinUpdated')); });
     }
   });
 
   document.addEventListener('keydown', function (e) {
-    var pad = !screens.pin.hidden ? loginPad : (!screens.pinchg.hidden ? chgPad : null);
+    var pad = !screens.pin.hidden ? loginPad : (!screens.pinchg.hidden ? chgPad : (!screens.regpin.hidden ? regPad : null));
     if (!pad) return;
     if (/^[0-9]$/.test(e.key)) pad.press(e.key);
     else if (e.key === 'Backspace') pad.press('del');
@@ -653,7 +891,7 @@
     $('chgPrompt').textContent = t(chgStep === 'cur' ? 'chgCur' : (chgStep === 'new' ? 'chgNew' : 'chgConfirm'));
   }
   function openChangePin() {
-    chgStep = 'cur'; newPin = '';
+    chgStep = 'cur'; newPin = ''; chgCur = '';
     chgPad.reset();
     renderChgPrompt();
     show('pinchg');
@@ -665,22 +903,24 @@
   setTimeout(startApp, splashDelay());
 
   function logout() {
+    serverLogout();
     hideToast();
     ready = false;
     var s = $('splash'), c = s.cloneNode(true);
     c.classList.remove('out');
     s.parentNode.replaceChild(c, s);
     loginPad.reset();
-    show('pin');
+    openLoginPhone();
     setTimeout(startApp, splashDelay());
   }
 
   /* ---------- Inicio ---------- */
   function renderHome(freshFirst) {
     $('totalBalance').textContent = 'Bs ' + fmt(total());
-    $('acctCount').textContent = t('acctCount', { n: accounts.length });
-    $('movs').innerHTML = movs.map(function (m, i) {
-      return '<li class="' + (freshFirst && i === 0 ? 'fresh' : '') + '"><div class="who"><b>' + m.name + '</b><span>' + t(m.when) + '</span></div>' +
+    var n = accounts.length;
+    $('acctCount').textContent = n === 0 ? t('noAccts') : (n === 1 ? t('acctCount1') : t('acctCount', { n: n }));
+    $('movs').innerHTML = !movs.length ? '<li class="empty">' + t('noMovs') + '</li>' : movs.map(function (m, i) {
+      return '<li class="' + (freshFirst && i === 0 ? 'fresh' : '') + '"><div class="who"><b>' + esc(m.name) + '</b><span>' + whenLabel(m) + '</span></div>' +
              '<span class="neg">− Bs ' + fmt(m.amount) + '</span></li>';
     }).join('');
   }
@@ -697,12 +937,12 @@
 
   /* ---------- Pago QR ---------- */
   function renderAccounts() {
-    $('accounts').innerHTML = accounts.map(function (a) {
+    $('accounts').innerHTML = !accounts.length ? '<div class="note-card"><p>' + t('noAcctsPay') + '</p><button class="pay-btn" type="button" data-go="link">' + t('addAcctShort') + '</button></div>' : accounts.map(function (a) {
       var short = a.balance < AMOUNT;
       return '<label class="acct">' +
-        '<input type="radio" name="acct" value="' + a.id + '"' + (short ? ' disabled' : '') + (state.selected === a.id ? ' checked' : '') + '>' +
-        '<span class="bank-badge">' + a.tag + '</span>' +
-        '<span class="info"><b>' + a.bank + '</b><span>' + t('kind_' + a.kind) + ' •••• ' + a.last + '</span></span>' +
+        '<input type="radio" name="acct" value="' + a.id + '"' + (short ? ' disabled' : '') + (String(state.selected) === String(a.id) ? ' checked' : '') + '>' +
+        '<span class="bank-badge">' + esc(a.tag) + '</span>' +
+        '<span class="info"><b>' + esc(a.bank) + '</b><span>' + t('kind_' + a.kind) + ' •••• ' + esc(a.last) + '</span></span>' +
         '<span class="bal">Bs ' + fmt(a.balance) + (short ? '<small class="warn">' + t('short') + '</small>' : '<small>' + t('avail') + '</small>') + '</span>' +
         '<span class="radio" aria-hidden="true"></span>' +
         '</label>';
@@ -713,6 +953,7 @@
     var b = $('payBtn');
     if (state.paying) { b.disabled = true; b.textContent = t('btnBusy'); return; }
     if (!state.scanned) { b.disabled = true; b.textContent = t('btnScan'); return; }
+    if (!accounts.length) { b.disabled = true; b.textContent = t('btnNoAcct'); return; }
     if (!state.selected) { b.disabled = true; b.textContent = t('btnPick'); return; }
     b.disabled = false; b.textContent = t('btnPay', { x: fmt(AMOUNT) });
   }
@@ -756,20 +997,31 @@
     if (!state.scanned || !state.selected || state.paying) return;
     state.paying = true;
     updatePayBtn();
-    setTimeout(function () {
-      var acct = accounts.filter(function (a) { return a.id === state.selected; })[0];
-      acct.balance = Math.round((acct.balance - AMOUNT) * 100) / 100;
-      var now = new Date();
-      var ref = 'BK-' + String(Math.floor(100000 + Math.random() * 900000));
-      movs.unshift({ name: 'Café Typica', when: 'today', amount: AMOUNT });
+    var acct = accounts.filter(function (a) { return String(a.id) === String(state.selected); })[0];
+    function finish(ref, at) {
       $('doneAmount').textContent = 'Bs ' + fmt(AMOUNT);
       $('doneAcct').textContent = acct.bank + ' •••• ' + acct.last;
-      $('doneDate').textContent = now.toLocaleString(lang === 'en' ? 'en-US' : 'es-BO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      $('doneDate').textContent = at.toLocaleString(lang === 'en' ? 'en-US' : 'es-BO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       $('doneRef').textContent = ref;
       var chk = document.querySelector('.check');
       chk.parentNode.replaceChild(chk.cloneNode(true), chk);
       state.paying = false;
       show('done');
+    }
+    if (REMOTE) {
+      call('POST', '/payments', { account_id: Number(acct.id), merchant: 'Café Typica', amount_cents: Math.round(AMOUNT * 100) })
+        .then(function (p) {
+          acct.balance = Math.round((acct.balance - AMOUNT) * 100) / 100;
+          movs.unshift({ name: p.merchant, at: new Date(p.created_at), amount: p.amount_cents / 100 });
+          finish(p.ref, new Date(p.created_at));
+        })
+        .catch(function (e) { state.paying = false; updatePayBtn(); apiFail(e, 'short'); });
+      return;
+    }
+    setTimeout(function () {
+      acct.balance = Math.round((acct.balance - AMOUNT) * 100) / 100;
+      movs.unshift({ name: 'Café Typica', when: 'today', amount: AMOUNT });
+      finish('BK-' + String(Math.floor(100000 + Math.random() * 900000)), new Date());
     }, 1200);
   }
 
@@ -798,12 +1050,252 @@
     if ($('linkBtn').disabled) return;
     var b = bankOptions[linkState.bank];
     var last = $('last4').value;
+    function done() { renderHome(false); show('home'); showToast(t('linked', { b: b.name, l: last })); }
+    if (REMOTE) {
+      $('linkBtn').disabled = true;
+      call('POST', '/accounts', { bank: b.name, tag: b.tag, kind: 'savings', last4: last })
+        .then(function (a) { accounts.push(mapAccount(a)); done(); })
+        .catch(function (e) { $('linkBtn').disabled = false; apiFail(e, 'dataBad'); });
+      return;
+    }
     seq += 1;
     accounts.push({ id: 'a' + seq, bank: b.name, tag: b.tag, kind: 'savings', last: last, balance: 1500.00 });
-    renderHome(false);
-    show('home');
-    showToast(t('linked', { b: b.name, l: last }));
+    done();
   }
+
+  /* ---------- Bienvenida, inicio de sesión y registro ---------- */
+  var TOTAL_STEPS = 4;
+  var TEST_CODE = '123456';
+  var reg = { phone: '', pin: '', code: '' };
+  var regStep = 'create';
+
+  function digits(el, max) { el.value = el.value.replace(/\D/g, '').slice(0, max); }
+  function validPhone(p) { return /^[67]\d{7}$/.test(p); }
+  function fmtPhone(p) { return p.slice(0, 4) + ' ' + p.slice(4); }
+  function weakPin(p) {
+    return /^(\d)\1{3}$/.test(p) || '0123456789'.indexOf(p) !== -1 || '9876543210'.indexOf(p) !== -1;
+  }
+
+  function applyNames() {
+    var hi = me.first ? t('hello', { n: me.first }) : t('helloGeneric');
+    $('helloPin').textContent = hi;
+    $('helloHome').textContent = hi;
+    var ini = me.first.charAt(0).toUpperCase();
+    qsa('.av-init').forEach(function (el) { el.textContent = ini; });
+    $('profName').textContent = me.name;
+    $('accName').textContent = me.name;
+    $('accAddress').textContent = me.address;
+    $('accEmail').textContent = me.email;
+    $('accPhone').textContent = '+591 ' + fmtPhone(me.phone);
+    $('avPin').hidden = !me.first;
+    $('pinWho').textContent = me.phone ? '+591 ' + fmtPhone(me.phone) : '';
+    $('accNote').hidden = !me.demo;
+    $('exTag').hidden = !me.demo;
+  }
+  function setMe(u) { me = u; accounts = u.accounts; movs = u.movs; applyNames(); }
+
+  /* ---------- Modo servidor: se activa solo cuando la página la sirve el servidor de Bokiy ---------- */
+  var REMOTE = false, token = null, freshPhones = {}, chgCur = '';
+  function call(method, path, body) {
+    var h = { 'Content-Type': 'application/json' };
+    if (token) h.Authorization = 'Bearer ' + token;
+    return fetch(path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { var e = new Error('http'); e.status = r.status; throw e; }
+        return j;
+      });
+    });
+  }
+  function detectServer() {
+    if (!/^https?:$/.test(location.protocol)) return Promise.resolve();
+    return fetch('/health').then(function (r) { return r.json(); })
+      .then(function (j) { REMOTE = !!(j && j.ok === true); })
+      .catch(function () { REMOTE = false; });
+  }
+  function errMsg(e, key) {
+    if (e && e.status === 429) return t('tooMany');
+    if (e && e.status >= 400 && e.status < 500) return t(key);
+    return t('netError');
+  }
+  function apiFail(e, key) {
+    if (e && e.status === 401) { token = null; openLoginPhone(); showToast(t('sessionExpired')); return; }
+    showToast(errMsg(e, key));
+  }
+  function blankUser(phone) {
+    return { demo: false, phone: phone, name: '', first: '', address: '', email: '', pin: null, accounts: [], movs: [], fresh: false };
+  }
+  function mapAccount(a) { return { id: a.id, bank: a.bank, tag: a.tag, kind: a.kind, last: a.last4, balance: a.balance_cents / 100 }; }
+  function mapPayment(p) { return { name: p.merchant, at: new Date(p.created_at), amount: p.amount_cents / 100 }; }
+  function loadRemote() {
+    return Promise.all([call('GET', '/me'), call('GET', '/accounts'), call('GET', '/payments')]).then(function (r) {
+      var u = me;
+      u.name = r[0].name; u.first = r[0].name.split(' ')[0]; u.address = r[0].address;
+      u.email = r[0].email; u.phone = r[0].phone;
+      u.accounts = r[1].map(mapAccount);
+      u.movs = r[2].map(mapPayment);
+      u.fresh = !!freshPhones[u.phone]; delete freshPhones[u.phone];
+      setMe(u);
+    });
+  }
+  function serverLogout() {
+    if (REMOTE && token) call('POST', '/auth/logout').catch(function () {});
+    token = null;
+  }
+  function esc(x) {
+    return String(x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function whenLabel(m) {
+    if (!m.at) return t(m.when);
+    if (m.at.toDateString() === new Date().toDateString()) return t('today');
+    return m.at.toLocaleDateString(lang === 'en' ? 'en-US' : 'es-BO', { day: 'numeric', month: 'short' });
+  }
+
+  function renderSteps() {
+    qsa('.stepbar').forEach(function (el) {
+      var n = parseInt(el.getAttribute('data-step'), 10), h = '<div class="segs" aria-hidden="true">';
+      for (var i = 1; i <= TOTAL_STEPS; i++) h += '<i class="' + (i <= n ? 'on' : '') + '"></i>';
+      el.innerHTML = h + '</div><small>' + t('stepOf', { n: n, t: TOTAL_STEPS }) + '</small>';
+    });
+  }
+  function renderCodeSub() { $('rcSub').textContent = reg.phone ? t('rcSub', { p: fmtPhone(reg.phone) }) : ''; }
+  function renderRegPin() {
+    var c = regStep === 'create';
+    $('rpinTitle').textContent = t(c ? 'rpinCreate' : 'rpinConfirm');
+    $('rpinPrompt').textContent = t(c ? 'rpinCreateSub' : 'rpinConfirmSub');
+  }
+
+  function bindPhone(inp, btn, msg) {
+    $(inp).addEventListener('input', function () {
+      digits($(inp), 8);
+      var v = $(inp).value;
+      $(msg).textContent = (v.length === 8 && !validPhone(v)) ? t('phoneBad') : '';
+      $(btn).disabled = !validPhone(v);
+    });
+  }
+  bindPhone('rphone', 'rphoneBtn', 'rphoneMsg');
+  bindPhone('lphone', 'lphoneBtn', 'lphoneMsg');
+
+  function openLoginPhone() {
+    $('lphone').value = ''; $('lphoneMsg').textContent = ''; $('lphoneBtn').disabled = true;
+    show('welcome');
+  }
+  $('lphoneBtn').addEventListener('click', function () {
+    var p = $('lphone').value;
+    if (REMOTE) { setMe(blankUser(p)); loginPad.reset(); show('pin'); return; }
+    var u = users[p];
+    if (!u) { $('lphoneMsg').textContent = t('noAccountPhone'); return; }
+    setMe(u); loginPad.reset(); show('pin');
+  });
+
+  function openRegPhone() {
+    $('rphone').value = ''; $('rphoneMsg').textContent = ''; $('rphoneBtn').disabled = true;
+    show('regphone');
+  }
+  $('rphoneBtn').addEventListener('click', function () {
+    var p = $('rphone').value;
+    function go() {
+      reg.phone = p;
+      renderCodeSub();
+      $('rcode').value = ''; $('rcodeMsg').textContent = ''; $('rcodeBtn').disabled = true;
+      show('regcode');
+    }
+    if (REMOTE) {
+      call('POST', '/auth/start', { phone: p }).then(go).catch(function (e) {
+        $('rphoneMsg').textContent = (e && e.status === 409) ? t('phoneTaken') : errMsg(e, 'phoneBad');
+      });
+      return;
+    }
+    if (users[p]) { $('rphoneMsg').textContent = t('phoneTaken'); return; }
+    go();
+  });
+
+  $('rcode').addEventListener('input', function () {
+    digits($('rcode'), 6);
+    $('rcodeMsg').textContent = '';
+    $('rcodeBtn').disabled = $('rcode').value.length !== 6;
+  });
+  $('rcodeBtn').addEventListener('click', function () {
+    var code = $('rcode').value;
+    if (REMOTE) {
+      call('POST', '/auth/verify', { phone: reg.phone, code: code })
+        .then(function () { reg.code = code; startRegPin(); })
+        .catch(function (e) { $('rcodeMsg').textContent = errMsg(e, 'codeBad'); });
+      return;
+    }
+    if (code !== TEST_CODE) { $('rcodeMsg').textContent = t('codeBad'); return; }
+    startRegPin();
+  });
+  $('resend').addEventListener('click', function () { showToast(t('resent')); });
+
+  var regPad = makePad($('dots3'), $('pinMsg3'), $('keypad3'), function (code, pad) {
+    if (regStep === 'create') {
+      if (weakPin(code)) { pad.fail(t('pinWeak')); return; }
+      reg.pin = code; regStep = 'confirm'; pad.reset(); renderRegPin();
+    } else if (code === reg.pin) {
+      pad.ok(openRegData);
+    } else {
+      regStep = 'create'; reg.pin = ''; pad.fail(t('pinNoMatch')); renderRegPin();
+    }
+  });
+  function startRegPin() {
+    regStep = 'create'; reg.pin = '';
+    regPad.reset(); renderRegPin();
+    show('regpin');
+  }
+
+  function validData() {
+    var name = $('rname').value.trim();
+    return name.length >= 5 && name.indexOf(' ') > 0 &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test($('remail').value.trim()) &&
+      $('raddress').value.trim().length >= 5 && $('rterms').checked;
+  }
+  function openRegData() {
+    $('rname').value = ''; $('remail').value = ''; $('raddress').value = '';
+    $('rterms').checked = false; $('rdataBtn').disabled = true;
+    show('regdata');
+  }
+  ['rname', 'remail', 'raddress', 'rterms'].forEach(function (id) {
+    ['input', 'change'].forEach(function (ev) {
+      $(id).addEventListener(ev, function () { $('rdataBtn').disabled = !validData(); });
+    });
+  });
+  $('rdataBtn').addEventListener('click', function () {
+    if (!validData()) return;
+    var name = $('rname').value.trim().replace(/\s+/g, ' ');
+    var address = $('raddress').value.trim(), email = $('remail').value.trim();
+    function created(phone) {
+      reg = { phone: '', pin: '', code: '' };
+      openLoginPhone();
+      $('lphone').value = phone;
+      $('lphoneBtn').disabled = false;
+      showToast(t('createdToast'));
+    }
+    if (REMOTE) {
+      $('rdataBtn').disabled = true;
+      call('POST', '/auth/register', { phone: reg.phone, code: reg.code, pin: reg.pin, name: name, email: email, address: address })
+        .then(function () { freshPhones[reg.phone] = true; created(reg.phone); })
+        .catch(function (e) {
+          $('rdataBtn').disabled = false;
+          showToast((e && e.status === 409) ? t('phoneTaken') : errMsg(e, 'dataBad'));
+        });
+      return;
+    }
+    var u = {
+      demo: false, phone: reg.phone, name: name, first: name.split(' ')[0],
+      address: address, email: email, pin: reg.pin,
+      accounts: [], movs: [], fresh: true
+    };
+    users[u.phone] = u;
+    created(u.phone);
+  });
+
+  $('wCreate').addEventListener('click', openRegPhone);
+  $('langToggle').addEventListener('click', function () { lang = lang === 'es' ? 'en' : 'es'; applyLang(); });
+  $('rTermsLink').addEventListener('click', function () { showToast(t('soon')); });
+  $('backRegData').addEventListener('click', startRegPin);
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-go="link"]')) openLink();
+  });
 
   /* ---------- Aplicar idioma ---------- */
   function applyLang() {
@@ -818,6 +1310,11 @@
     updatePayBtn();
     renderChgPrompt();
     renderLogout();
+    applyNames();
+    renderSteps();
+    renderCodeSub();
+    renderRegPin();
+    $('langToggle').textContent = t('langOther');
     if (state.scanned) $('merchantTotal').textContent = 'Bs ' + fmt(AMOUNT);
   }
 
@@ -826,7 +1323,8 @@
     var b = e.target.closest('[data-back]');
     if (b) show(b.getAttribute('data-back'));
   });
-  $('lockBtn').addEventListener('click', function () { loginPad.reset(); show('pin'); });
+  $('lockBtn').addEventListener('click', function () { serverLogout(); loginPad.reset(); show('pin'); });
+  $('pinOther').addEventListener('click', function () { serverLogout(); openLoginPhone(); });
   $('profileBtn').addEventListener('click', function () { show('profile'); });
   $('rowAccount').addEventListener('click', function () { show('account'); });
   $('rowPin').addEventListener('click', openChangePin);
@@ -862,8 +1360,14 @@
   });
   $('linkBtn').addEventListener('click', linkAccount);
 
-  drawQr();
-  applyLang();
+  function start(d) {
+    if (d && d.lang) lang = d.lang;
+    drawQr();
+    applyLang();
+    detectServer();
+  }
+  window.claude?.hot?.snapshot(function () { return { lang: lang }; });
+  if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
 })();
 </script>
 

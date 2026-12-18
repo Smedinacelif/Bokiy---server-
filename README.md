@@ -1,65 +1,72 @@
-# Bokiy: servidor de prueba
+# Bokiy: servidor de prueba (con registro y base de datos)
 
 Servidor de **prueba** con dinero simulado. No mueve plata real.
 
-Usuario de demo: teléfono `+59170000000`, PIN `1983`.
+Cuenta de demo: celular `70000000`, PIN `1983`.
+Código de verificación de prueba (no se envía ningún SMS): `123456`.
 
 ## Archivos
 
 - `main.py`: el servidor (API).
-- `requirements.txt`: lista de librerías que necesita.
-- `index.html`: la app de Bokiy (por ahora la versión de prueba, todavía sin conexión al servidor).
+- `requirements.txt`: librerías que necesita.
+- `index.html`: la app de Bokiy. Cuando la sirve este servidor, se conecta sola a él.
 - `README.md`: este archivo.
 
-## Cómo ponerlo en internet
+## Paso 1: actualizar GitHub
 
-**1. Subir los archivos a GitHub**
+1. Entra a tu repositorio `bokiy-server` en GitHub.
+2. Toca **Add file**, luego **Upload files**.
+3. Arrastra los 4 archivos (reemplazan a los anteriores) y toca **Commit changes**.
 
-1. En github.com toca **New repository**, ponle de nombre `bokiy-server` y créalo.
-2. En la página del repositorio elige **uploading an existing file**.
-3. Arrastra los 4 archivos y toca **Commit changes**.
+Render empieza a desplegar solo. Todavía no guarda datos de forma permanente: falta el paso 2.
 
-**2. Publicarlo en Render**
+## Paso 2: crear la base de datos permanente (Neon, gratis)
 
-1. Entra a render.com y regístrate con tu cuenta de GitHub.
-2. Toca **New +**, luego **Web Service**, y elige el repositorio `bokiy-server`.
-3. Completa así:
-   - **Runtime / Language:** Python 3
-   - **Build Command:** `pip install -r requirements.txt`
-   - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
-   - **Instance type:** Free
-4. Toca **Create Web Service** y espera a que diga **Live**.
+1. Entra a neon.tech y regístrate (puedes usar tu cuenta de GitHub).
+2. Toca **Create project**. Nombre: `bokiy`. Si puedes elegir región, elige la de São Paulo, que es la más cercana a Bolivia.
+3. En el panel del proyecto toca **Connect** y copia la **connection string**. Empieza con `postgresql://`.
+4. En Render abre tu servicio, ve a **Environment** y toca **Add Environment Variable**.
+   - **Key:** `DATABASE_URL`
+   - **Value:** pega la connection string.
+5. Toca **Save, rebuild, and deploy** y espera a que diga **Live**.
+
+Importante: la connection string es como una contraseña. No la pegues en GitHub, en chats ni en capturas.
 
 ## Cómo probarlo
 
-Con la dirección que te da Render (algo como `https://bokiy-server.onrender.com`):
+1. Abre tu link de Render. Primero verás el inicio de sesión.
+2. Toca **Regístrate** y crea tu cuenta con tus datos reales.
+3. Inicia sesión con tu celular y tu PIN.
+4. Vincula una cuenta de banco y haz un pago de prueba.
+5. Para comprobar que los datos son permanentes: en Render toca **Manual Deploy**, **Restart service**. Cuando vuelva, inicia sesión otra vez. Tus datos deben seguir ahí.
 
-- `/` muestra la app de Bokiy.
-- `/health` debe responder `{"ok":true}`.
-- `/docs` es una página para probar cada función de la API con botones.
+## Variables opcionales (Render, Environment)
 
-Para probar en `/docs`: abre **POST /auth/login**, toca **Try it out**, escribe
-`{"phone": "+59170000000", "pin": "1983"}` y copia el `token` que devuelve. Arriba a la derecha toca **Authorize**, pega el token y ya puedes probar las demás.
+| Variable | Para qué sirve |
+|---|---|
+| `DATABASE_URL` | Dirección de la base de datos (Neon). Sin ella los datos se borran al reiniciar. |
+| `SEED_DEMO` | Pon `0` para quitar la cuenta de demo (celular 70000000). |
+| `VERIFY_CODE` | Cambia el código de verificación de prueba. |
+| `RATE_LIMIT` | Pedidos de acceso por minuto y por IP. Por defecto 40. |
+| `DISABLE_DOCS` | Pon `1` para apagar la página `/docs`. |
 
-## Cosas que debes saber (plan gratis de Render)
+## Qué guarda y qué protege
 
-- Si nadie lo usa por un rato, el servidor se duerme y la primera visita tarda cerca de un minuto.
-- Los datos viven en un archivo temporal: se reinician cuando el servidor se reinicia o se actualiza. Siempre vuelve el usuario de demo con sus 4 cuentas.
-
-## Seguridad que ya incluye
-
+- Guarda nombre, correo, dirección y celular de quienes se registren. Son datos personales reales: úsalo solo con gente de confianza mientras sea una prueba.
 - El PIN se guarda cifrado (bcrypt), nunca en texto.
 - Después de 5 PIN incorrectos, la cuenta se bloquea 15 minutos.
-- Las sesiones vencen a las 12 horas.
-- Cada usuario solo ve y usa sus propias cuentas.
+- Hay límite de intentos por dirección IP en el registro y el inicio de sesión.
+- Las sesiones vencen a las 12 horas. Cerrar sesión las cancela en el servidor.
+- Cada usuario solo ve y usa sus propias cuentas y pagos.
 - El dinero se guarda en centavos, para evitar errores de decimales.
+- Los PIN obvios (0000, 1234, 4321...) se rechazan.
 
 ## Antes de usarlo con dinero real
 
-Este servidor es la base, pero no alcanza todavía. Falta:
+Este servidor es la base, pero todavía falta:
 
-- Cambiar a una base de datos permanente (PostgreSQL): poner su dirección en la variable `DATABASE_URL` y agregar `psycopg2-binary` a `requirements.txt`.
-- Desactivar la página `/docs` y limitar los intentos por dirección IP.
-- Registro de usuarios con verificación de celular.
+- SMS real para verificar el celular (hoy el código es fijo).
+- Verificar identidad (carnet y selfie).
+- Textos legales: términos y condiciones y política de privacidad.
 - Una revisión de seguridad hecha por un especialista en pagos.
-- Los convenios con los bancos y los permisos legales que correspondan.
+- Los convenios con los bancos y los permisos de ASFI.

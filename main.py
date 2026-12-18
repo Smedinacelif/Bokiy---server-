@@ -1,25 +1,47 @@
 """Bokiy: servidor de PRUEBA (dinero simulado, no mueve plata real)."""
 import hashlib
 import os
+import re
 import secrets
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
 import bcrypt
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
-from sqlalchemy import ForeignKey, String, create_engine, select
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import ForeignKey, String, create_engine, delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 # ---------------------------------------------------------------- configuración
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./bokiy.db")
-if DATABASE_URL.startswith("postgres://"):  # algunos hostings usan este prefijo
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+# Variables de entorno que se pueden cambiar en Render (Environment):
+#   DATABASE_URL  dirección de la base de datos (Neon, Supabase...). Sin ella usa un archivo temporal.
+#   VERIFY_CODE   código fijo de verificación de prueba (por defecto 123456).
+#   SEED_DEMO     1 crea la cuenta de demo (70000000, PIN 1983). Poner 0 para quitarla.
+#   RATE_LIMIT    máximo de pedidos de acceso por minuto y por IP (0 lo desactiva).
+#   DISABLE_DOCS  1 apaga la página /docs.
 
-DEMO_PHONE = "+59170000000"
+
+def normalize_db_url(url: str) -> str:
+    """Neon y otros dan 'postgres://' o 'postgresql://'; SQLAlchemy necesita indicar el driver."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+DATABASE_URL = normalize_db_url(os.getenv("DATABASE_URL", "sqlite:///./bokiy.db"))
+VERIFY_CODE = os.getenv("VERIFY_CODE", "123456")
+SEED_DEMO = os.getenv("SEED_DEMO", "1").lower() in ("1", "true", "yes")
+RATE_LIMIT = int(os.getenv("RATE_LIMIT", "40"))
+DISABLE_DOCS = os.getenv("DISABLE_DOCS", "0").lower() in ("1", "true", "yes")
+
+DEMO_PHONE = "70000000"
 DEMO_PIN = os.getenv("DEMO_PIN", "1983")
 MAX_ATTEMPTS = 5          # intentos fallidos antes de bloquear
 LOCK_MINUTES = 15         # minutos de bloqueo
@@ -27,8 +49,12 @@ SESSION_HOURS = 12        # duración de la sesión
 MAX_ACCOUNTS = 10
 SIMULATED_BALANCE_CENTS = 150000  # Bs 1.500,00 de saldo simulado al vincular una cuenta
 
+PHONE_RE = r"^[67]\d{7}$"
+EMAIL_RE = r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"
+
 engine = create_engine(
     DATABASE_URL,
+    pool_pre_ping=True,  # revisa la conexión antes de usarla (las bases gratis se duermen)
     connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
 )
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
@@ -93,6 +119,10 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def weak_pin(pin: str) -> bool:
+    return bool(re.fullmatch(r"(\d)\1{3}", pin)) or pin in "0123456789" or pin in "9876543210"
+
+
 def get_db():
     db = SessionLocal()
     try:
@@ -101,7 +131,28 @@ def get_db():
         db.close()
 
 
-def verify_pin(db: Session, user: User, pin: str, msg: str) -> None:
+_hits: dict = defaultdict(deque)
+
+
+def rate_limit(request: Request) -> None:
+    """Limita los pedidos de acceso por IP para frenar intentos masivos."""
+    if RATE_LIMIT <= 0:
+        return
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    ip = forwarded or (request.client.host if request.client else "?")
+    t = time.monotonic()
+    q = _hits[ip]
+    while q and t - q[0] > 60:
+        q.popleft()
+    if len(q) >= RATE_LIMIT:
+        raise HTTPException(429, "Demasiados intentos. Espera un minuto e intenta de nuevo.")
+    q.append(t)
+    if len(_hits) > 5000:  # no dejar crecer la memoria
+        for k in [k for k, v in _hits.items() if not v]:
+            del _hits[k]
+
+
+def verify_pin(db: Session, user: User, pin: str, msg: str, status: int = 401) -> None:
     """Revisa el PIN y bloquea la cuenta unos minutos si hay demasiados intentos fallidos."""
     if user.locked_until and user.locked_until > now():
         raise HTTPException(429, "Demasiados intentos fallidos. Intenta de nuevo en unos minutos.")
@@ -111,10 +162,15 @@ def verify_pin(db: Session, user: User, pin: str, msg: str) -> None:
             user.locked_until = now() + timedelta(minutes=LOCK_MINUTES)
             user.failed_attempts = 0
         db.commit()
-        raise HTTPException(401, msg)
+        raise HTTPException(status, msg)
     user.failed_attempts = 0
     user.locked_until = None
     db.commit()
+
+
+def check_code(code: str) -> None:
+    if not secrets.compare_digest(code, VERIFY_CODE):
+        raise HTTPException(400, "Código incorrecto")
 
 
 def current_user(authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)) -> User:
@@ -170,17 +226,59 @@ def seed(db: Session) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
-    with SessionLocal() as db:
-        seed(db)
+    if SEED_DEMO:
+        with SessionLocal() as db:
+            seed(db)
     yield
 
 
-app = FastAPI(title="Bokiy API (prueba)", lifespan=lifespan)
+app = FastAPI(
+    title="Bokiy API (prueba)",
+    lifespan=lifespan,
+    docs_url=None if DISABLE_DOCS else "/docs",
+    redoc_url=None,
+    openapi_url=None if DISABLE_DOCS else "/openapi.json",
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    return response
 
 
 # ---------------------------------------------------------------- datos de entrada
-class LoginIn(BaseModel):
-    phone: str = Field(min_length=8, max_length=20)
+class PhoneIn(BaseModel):
+    phone: str = Field(pattern=PHONE_RE)
+
+
+class VerifyIn(PhoneIn):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class RegisterIn(VerifyIn):
+    pin: str = Field(pattern=r"^\d{4}$")
+    name: str = Field(min_length=5, max_length=80)
+    email: str = Field(max_length=120, pattern=EMAIL_RE)
+    address: str = Field(min_length=5, max_length=120)
+
+    @field_validator("name", "address")
+    @classmethod
+    def tidy(cls, v: str) -> str:
+        return " ".join(v.split())
+
+    @field_validator("name")
+    @classmethod
+    def full_name(cls, v: str) -> str:
+        if " " not in v:
+            raise ValueError("Escribe nombre y apellido")
+        return v
+
+
+class LoginIn(PhoneIn):
     pin: str = Field(pattern=r"^\d{4}$")
 
 
@@ -208,13 +306,48 @@ def health():
     return {"ok": True}
 
 
+@app.post("/auth/start")
+def auth_start(body: PhoneIn, db: Session = Depends(get_db), _: None = Depends(rate_limit)):
+    """Paso 1 del registro: avisa si el número ya tiene cuenta. (En producción aquí se envía el SMS.)"""
+    if db.scalar(select(User).where(User.phone == body.phone)):
+        raise HTTPException(409, "Este número ya tiene una cuenta")
+    return {"ok": True}
+
+
+@app.post("/auth/verify")
+def auth_verify(body: VerifyIn, _: None = Depends(rate_limit)):
+    """Paso 2 del registro: revisa el código."""
+    check_code(body.code)
+    return {"ok": True}
+
+
+@app.post("/auth/register", status_code=201)
+def register(body: RegisterIn, db: Session = Depends(get_db), _: None = Depends(rate_limit)):
+    check_code(body.code)
+    if weak_pin(body.pin):
+        raise HTTPException(400, "PIN demasiado obvio")
+    if db.scalar(select(User).where(User.phone == body.phone)):
+        raise HTTPException(409, "Este número ya tiene una cuenta")
+    db.add(User(
+        phone=body.phone, name=body.name, address=body.address, email=body.email.lower(),
+        pin_hash=hash_pin(body.pin),
+    ))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Este número ya tiene una cuenta")
+    return {"ok": True}
+
+
 @app.post("/auth/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
+def login(body: LoginIn, db: Session = Depends(get_db), _: None = Depends(rate_limit)):
     user = db.scalar(select(User).where(User.phone == body.phone))
     if not user:
-        raise HTTPException(401, "Teléfono o PIN incorrecto")  # mismo mensaje: no revela si el usuario existe
-    verify_pin(db, user, body.pin, "Teléfono o PIN incorrecto")
+        raise HTTPException(401, "Celular o PIN incorrecto")  # mismo mensaje: no revela si el usuario existe
+    verify_pin(db, user, body.pin, "Celular o PIN incorrecto")
     token = secrets.token_urlsafe(32)
+    db.execute(delete(LoginSession).where(LoginSession.expires_at < now()))
     db.add(LoginSession(token_hash=sha(token), user_id=user.id, expires_at=now() + timedelta(hours=SESSION_HOURS)))
     db.commit()
     return {"token": token, "name": user.name}
@@ -238,7 +371,9 @@ def me(user: User = Depends(current_user)):
 def change_pin(body: ChangePinIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     if body.new_pin == body.current_pin:
         raise HTTPException(400, "El nuevo PIN debe ser distinto al actual")
-    verify_pin(db, user, body.current_pin, "PIN actual incorrecto")
+    if weak_pin(body.new_pin):
+        raise HTTPException(400, "PIN demasiado obvio")
+    verify_pin(db, user, body.current_pin, "PIN actual incorrecto", status=403)  # 403: no confundir con sesión vencida (401)
     user.pin_hash = hash_pin(body.new_pin)
     db.commit()
     return {"ok": True}
@@ -286,4 +421,4 @@ def list_payments(db: Session = Depends(get_db), user: User = Depends(current_us
 
 @app.get("/")
 def home_page():
-    return FileResponse(Path(__file__).parent / "index.html")
+    return FileResponse(Path(__file__).parent / "index.html", headers={"Cache-Control": "no-cache"})
